@@ -915,7 +915,7 @@ def _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
     finally:
         conn.execute('PRAGMA foreign_keys = ON;')
 
-ef _seed_default_notification_templates(conn: sqlite3.Connection) -> None:
+def _seed_default_notification_templates(conn: sqlite3.Connection) -> None:
     templates = [
         (
             'application_submitted',
