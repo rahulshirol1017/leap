@@ -143,3 +143,77 @@ def login_user(email: str, password: str, allowed_roles: tuple[str, ...] | None 
         )
         return auth_user
 
+def request_password_reset(email: str) -> str:
+    if not email:
+        raise ValueError('Email is required.')
+    normalized_email = email.strip().lower()
+    with db_transaction() as conn:
+        user = conn.execute('SELECT id, role FROM users WHERE email = ?', (normalized_email,)).fetchone()
+        if not user:
+            return 'If an account matches this email, a recovery code has been issued.'
+        raw_code = secrets.token_hex(4).upper()
+        token_hash = hashlib.sha256(raw_code.encode('utf-8')).hexdigest()
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        conn.execute(
+            'INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
+            (user['id'], token_hash, expires_at),
+        )
+        log_audit(conn, user['id'], user['role'], 'PASSWORD_RESET_REQUESTED', 'user', str(user['id']), None, 'Password recovery code generated')
+    return 'If an account matches this email, a password recovery request has been recorded.'
+
+def request_password_reset(email: str) -> str:
+    if not email:
+        raise ValueError('Email is required.')
+    normalized_email = email.strip().lower()
+    with db_transaction() as conn:
+        user = conn.execute('SELECT id, role FROM users WHERE email = ?', (normalized_email,)).fetchone()
+        if not user:
+            return 'If an account matches this email, a recovery code has been issued.'
+        raw_code = secrets.token_hex(4).upper()
+        token_hash = hashlib.sha256(raw_code.encode('utf-8')).hexdigest()
+        expires_at = (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        conn.execute(
+            'INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
+            (user['id'], token_hash, expires_at),
+        )
+        log_audit(conn, user['id'], user['role'], 'PASSWORD_RESET_REQUESTED', 'user', str(user['id']), None, 'Password recovery code generated')
+    return 'If an account matches this email, a password recovery request has been recorded.'
+
+
+def complete_password_reset(email: str, code: str, new_password: str) -> str:
+    if not email or not code or not new_password or len(new_password) < 6:
+        raise ValueError('Email, recovery code, and new password (min 6 chars) are required.')
+    normalized_email = email.strip().lower()
+    with db_transaction() as conn:
+        user = conn.execute('SELECT id, role FROM users WHERE email = ?', (normalized_email,)).fetchone()
+        if not user:
+            raise ValueError('Invalid recovery request.')
+        token_hash = hashlib.sha256(code.strip().upper().encode('utf-8')).hexdigest()
+        reset_row = conn.execute(
+            'SELECT * FROM password_resets WHERE user_id = ? AND token_hash = ? AND used = 0 ORDER BY id DESC LIMIT 1',
+            (user['id'], token_hash),
+        ).fetchone()
+        if not reset_row:
+            raise ValueError('Invalid or expired recovery code.')
+        exp_dt = datetime.fromisoformat(reset_row['expires_at'].replace('Z', '+00:00'))
+        if exp_dt < datetime.now(timezone.utc):
+            raise ValueError('Invalid or expired recovery code.')
+        conn.execute('UPDATE users SET password_hash = ? WHERE id = ?', (hash_password(new_password), user['id']))
+        conn.execute('UPDATE password_resets SET used = 1 WHERE id = ?', (reset_row['id'],))
+        log_audit(conn, user['id'], user['role'], 'PASSWORD_RESET_COMPLETED', 'user', str(user['id']), None, 'Password updated via recovery flow')
+    return 'Password updated successfully. You may now sign in.'
+
+
+def get_rules(auth_user: dict[str, Any]) -> list[dict[str, Any]]:
+    require_role(auth_user, 'customer', 'officer', 'admin')
+    conn = get_connection()
+    try:
+        rows = conn.execute('SELECT * FROM government_rules ORDER BY key').fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d['value'] = json.loads(d['value_json'])
+            out.append(d)
+        return out
+    finally:
+        conn.close()
