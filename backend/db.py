@@ -1,14 +1,14 @@
-import os 
-import calendar 
+import calendar
 import hashlib
-import json
-import secrets 
 import hmac
+import json
+import os
+import secrets
 import sqlite3
-from contextlib import contextmanager 
-from datetime import datetime, timezone ,timedelta
-from pathlib import path 
-from typing import any, Iterator 
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Iterator
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 LOCAL_DATA_DB = APP_ROOT / 'data' / 'fire_noc.db'
@@ -26,12 +26,14 @@ else:
 DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
+
 def get_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA foreign_keys = ON;')
     conn.execute('PRAGMA journal_mode = WAL;')
     return conn
+
 
 @contextmanager
 def db_transaction() -> Iterator[sqlite3.Connection]:
@@ -43,5 +45,632 @@ def db_transaction() -> Iterator[sqlite3.Connection]:
     except Exception:
         conn.rollback()
         raise
+    finally:
+        conn.close()
+
+
+def rows_to_dicts(rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
+    return [dict(r) for r in rows]
+
+
+def row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    return dict(row) if row is not None else None
+
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    derived = hashlib.scrypt(
+        password.encode('utf-8'),
+        salt=salt.encode('utf-8'),
+        n=16384,
+        r=8,
+        p=1,
+        dklen=64,
+    ).hex()
+    return f'{salt}:{derived}'
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    parts = (stored_hash or '').split(':')
+    if len(parts) != 2 or not parts[0] or not parts[1]:
+        return False
+    salt, key_hex = parts
+    try:
+        key_bytes = bytes.fromhex(key_hex)
+    except ValueError:
+        return False
+    derived = hashlib.scrypt(
+        password.encode('utf-8'),
+        salt=salt.encode('utf-8'),
+        n=16384,
+        r=8,
+        p=1,
+        dklen=64,
+    )
+    if len(derived) != len(key_bytes):
+        return False
+    return hmac.compare_digest(derived, key_bytes)
+
+
+def iso_date_offset(days_offset: int) -> str:
+    d = datetime.now(timezone.utc).date() + timedelta(days=days_offset)
+    return d.isoformat()
+
+
+def add_months(iso_date: str, months: int) -> str:
+    d = datetime.strptime(iso_date, '%Y-%m-%d').date()
+    total_months = (d.year * 12 + (d.month - 1)) + int(months)
+    year = total_months // 12
+    month = (total_months % 12) + 1
+    max_day = calendar.monthrange(year, month)[1]
+    day = min(d.day, max_day)
+    return f'{year:04d}-{month:02d}-{day:02d}'
+
+
+def utc_now_sql() -> str:
+    return datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def init_database() -> None:
+    conn = get_connection()
+    try:
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              email TEXT NOT NULL UNIQUE,
+              password_hash TEXT NOT NULL,
+              role TEXT NOT NULL CHECK(role IN ('customer', 'officer', 'admin')),
+              name TEXT NOT NULL,
+              phone TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS password_resets (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              token_hash TEXT NOT NULL UNIQUE,
+              expires_at TEXT NOT NULL,
+              used INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS customers (
+              id TEXT PRIMARY KEY,
+              user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+              full_name TEXT NOT NULL,
+              email TEXT NOT NULL,
+              phone TEXT NOT NULL,
+              address TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS officers (
+              id TEXT PRIMARY KEY,
+              user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+              badge_number TEXT NOT NULL UNIQUE,
+              name TEXT NOT NULL,
+              designation TEXT NOT NULL,
+              email TEXT NOT NULL,
+              phone TEXT NOT NULL,
+              zone TEXT NOT NULL,
+              active INTEGER NOT NULL DEFAULT 1
+            );
+
+            CREATE TABLE IF NOT EXISTS establishments (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              name TEXT NOT NULL,
+              address TEXT NOT NULL,
+              building_type TEXT NOT NULL,
+              building_usage TEXT NOT NULL,
+              area_sqft INTEGER NOT NULL,
+              floors INTEGER NOT NULL,
+              occupancy_count INTEGER NOT NULL,
+              safety_arrangements TEXT NOT NULL,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS applications (
+              id TEXT PRIMARY KEY,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              establishment_id INTEGER NOT NULL REFERENCES establishments(id) ON DELETE CASCADE,
+              type TEXT NOT NULL CHECK(type IN ('new', 'renewal')),
+              status TEXT NOT NULL CHECK(status IN (
+                'Draft',
+                'Application Submitted',
+                'Under Document Verification',
+                'Document Corrections Required',
+                'Documents Verified',
+                'Physical Verification Pending',
+                'Physical Appointment Booked',
+                'First Inspection Report Submitted',
+                'First Inspection Corrections Required',
+                'Equipment Installation Pending',
+                'Readiness & Training Verification Pending',
+                'Second Inspection Pending',
+                'Second Appointment Booked',
+                'Second Inspection Unsuccessful',
+                'Second Inspection Corrections Required',
+                'Physical Inspection Completed',
+                'Physical Inspection Unsuccessful',
+                'Final Inspection Report Submitted',
+                'Final Inspection Approved',
+                'Final Inspection Rejected',
+                'Pending Final Headquarters Approval',
+                'NOC Approved',
+                'NOC Issued',
+                'NOC Issuance Rejected',
+                'Rejected'
+              )),
+              applicant_name TEXT NOT NULL,
+              contact_phone TEXT NOT NULL,
+              contact_email TEXT NOT NULL,
+              building_details_json TEXT NOT NULL DEFAULT '{}',
+              remarks TEXT NOT NULL DEFAULT '',
+              doc_verified_by INTEGER REFERENCES users(id),
+              doc_verified_at TEXT,
+              equipment_readiness_confirmed INTEGER NOT NULL DEFAULT 0,
+              equipment_readiness_at TEXT,
+              equipment_readiness_notes TEXT NOT NULL DEFAULT '',
+              equipment_readiness_verified INTEGER NOT NULL DEFAULT 0,
+              equipment_readiness_verified_by INTEGER REFERENCES users(id),
+              equipment_readiness_verified_at TEXT,
+              equipment_readiness_verifier_remarks TEXT NOT NULL DEFAULT '',
+              noc_initiated_by INTEGER REFERENCES users(id),
+              noc_initiated_at TEXT,
+              noc_initiation_remarks TEXT NOT NULL DEFAULT '',
+              hq_reviewed_by INTEGER REFERENCES users(id),
+              hq_reviewed_at TEXT,
+              hq_review_remarks TEXT NOT NULL DEFAULT '',
+              submitted_at TEXT,
+              updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS application_documents (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              category TEXT NOT NULL,
+              file_name TEXT NOT NULL,
+              mime_type TEXT NOT NULL,
+              file_size INTEGER NOT NULL,
+              storage_path TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'Uploaded' CHECK(status IN ('Uploaded', 'Verified', 'Deficient')),
+              reviewer_note TEXT NOT NULL DEFAULT '',
+              uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS appointments (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+              activity_type TEXT NOT NULL CHECK(activity_type IN ('hq_verification', 'physical_inspection')),
+              inspection_stage INTEGER NOT NULL DEFAULT 1,
+              slot_date TEXT NOT NULL,
+              slot_time TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'Completed', 'Cancelled', 'Rescheduled')),
+              officer_id TEXT REFERENCES officers(id),
+              notes TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS officer_assignments (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              application_id TEXT REFERENCES applications(id),
+              assignment_type TEXT NOT NULL CHECK(assignment_type IN ('inspection', 'follow_up', 'enforcement')),
+              assigned_by INTEGER NOT NULL REFERENCES users(id),
+              assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+              appointment_date TEXT,
+              status TEXT NOT NULL DEFAULT 'Assigned' CHECK(status IN ('Assigned', 'In Progress', 'Completed'))
+            );
+
+            CREATE TABLE IF NOT EXISTS inspections (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              application_id TEXT REFERENCES applications(id),
+              appointment_id INTEGER REFERENCES appointments(id),
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              inspection_stage INTEGER NOT NULL DEFAULT 1,
+              scheduled_date TEXT NOT NULL,
+              status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'Completed', 'Failed', 'Successful', 'Unsuccessful')),
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS first_inspection_reports (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              inspection_id INTEGER NOT NULL UNIQUE REFERENCES inspections(id) ON DELETE CASCADE,
+              application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              inspection_date TEXT NOT NULL,
+              building_length_ft REAL NOT NULL CHECK(building_length_ft > 0),
+              building_width_ft REAL NOT NULL CHECK(building_width_ft > 0),
+              building_height_ft REAL NOT NULL CHECK(building_height_ft > 0),
+              total_area_sqft REAL NOT NULL CHECK(total_area_sqft > 0),
+              floor_count INTEGER NOT NULL CHECK(floor_count > 0),
+              floor_details TEXT NOT NULL,
+              usage_details TEXT NOT NULL,
+              occupancy_details TEXT NOT NULL,
+              safety_assessment TEXT NOT NULL,
+              inspection_observations TEXT NOT NULL,
+              customer_instructions TEXT NOT NULL DEFAULT '',
+              officer_remarks TEXT NOT NULL,
+              hq_status TEXT NOT NULL DEFAULT 'Pending HQ Review' CHECK(hq_status IN ('Pending HQ Review', 'Approved', 'Rejected', 'Additional Info Required')),
+              hq_reviewed_by INTEGER REFERENCES users(id),
+              hq_reviewed_at TEXT,
+              hq_remarks TEXT NOT NULL DEFAULT '',
+              submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS equipment_recommendations (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              first_report_id INTEGER NOT NULL REFERENCES first_inspection_reports(id) ON DELETE CASCADE,
+              application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              equipment_name TEXT NOT NULL,
+              category TEXT NOT NULL,
+              required_quantity INTEGER NOT NULL CHECK(required_quantity > 0),
+              installed_quantity INTEGER NOT NULL DEFAULT 0 CHECK(installed_quantity >= 0),
+              installation_location TEXT NOT NULL,
+              specifications TEXT NOT NULL DEFAULT '',
+              customer_status TEXT NOT NULL DEFAULT 'Pending' CHECK(customer_status IN ('Pending', 'In Progress', 'Installed', 'Verified', 'Deficient')),
+              customer_notes TEXT NOT NULL DEFAULT '',
+              officer_verified_installed INTEGER NOT NULL DEFAULT 0,
+              officer_condition TEXT NOT NULL DEFAULT '',
+              officer_accessible INTEGER NOT NULL DEFAULT 0,
+              officer_location_verified INTEGER NOT NULL DEFAULT 0,
+              officer_verification_notes TEXT NOT NULL DEFAULT '',
+              updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS fire_safety_training_records (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              trainee_name TEXT NOT NULL,
+              trainee_role TEXT NOT NULL DEFAULT 'Designated Safety Representative',
+              training_provider TEXT NOT NULL DEFAULT '',
+              training_percentage REAL NOT NULL CHECK(training_percentage >= 0 AND training_percentage <= 100),
+              completion_date TEXT NOT NULL,
+              completion_status TEXT NOT NULL DEFAULT 'Submitted for Verification' CHECK(completion_status IN ('Not Started', 'Submitted for Verification', 'Verified', 'Rejected')),
+              evidence_file_name TEXT NOT NULL DEFAULT '',
+              evidence_mime_type TEXT NOT NULL DEFAULT '',
+              evidence_file_size INTEGER NOT NULL DEFAULT 0,
+              evidence_storage_path TEXT NOT NULL DEFAULT '',
+              verified_by INTEGER REFERENCES users(id),
+              verified_at TEXT,
+              verifier_remarks TEXT NOT NULL DEFAULT '',
+              officer_trial_verified INTEGER NOT NULL DEFAULT 0,
+              officer_trial_notes TEXT NOT NULL DEFAULT '',
+              submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+              updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS final_inspection_reports (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              inspection_id INTEGER NOT NULL UNIQUE REFERENCES inspections(id) ON DELETE CASCADE,
+              application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              trial_date TEXT NOT NULL,
+              trial_time TEXT NOT NULL,
+              customer_participant_name TEXT NOT NULL,
+              customer_understood_procedures INTEGER NOT NULL DEFAULT 0,
+              equipment_verification_summary TEXT NOT NULL,
+              practical_trial_results TEXT NOT NULL,
+              training_verification_summary TEXT NOT NULL,
+              officer_observations TEXT NOT NULL,
+              final_recommendations TEXT NOT NULL,
+              outcome TEXT NOT NULL CHECK(outcome IN ('Successful', 'Unsuccessful')),
+              hq_status TEXT NOT NULL DEFAULT 'Pending HQ Review' CHECK(hq_status IN ('Pending HQ Review', 'Approved', 'Rejected', 'Additional Evidence Required')),
+              hq_reviewed_by INTEGER REFERENCES users(id),
+              hq_reviewed_at TEXT,
+              hq_remarks TEXT NOT NULL DEFAULT '',
+              submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS inspection_evidence (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              application_id TEXT NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              inspection_id INTEGER REFERENCES inspections(id) ON DELETE CASCADE,
+              recommendation_id INTEGER REFERENCES equipment_recommendations(id) ON DELETE SET NULL,
+              evidence_stage TEXT NOT NULL CHECK(evidence_stage IN (
+                'first_inspection_photo',
+                'customer_equipment_photo',
+                'customer_equipment_certificate',
+                'second_inspection_photo',
+                'second_inspection_video'
+              )),
+              uploaded_by INTEGER NOT NULL REFERENCES users(id),
+              uploader_role TEXT NOT NULL,
+              file_name TEXT NOT NULL,
+              mime_type TEXT NOT NULL,
+              file_size INTEGER NOT NULL,
+              storage_path TEXT NOT NULL,
+              caption TEXT NOT NULL DEFAULT '',
+              uploaded_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS inspection_reports (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              inspection_id INTEGER NOT NULL UNIQUE REFERENCES inspections(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              inspection_date TEXT NOT NULL,
+              findings TEXT NOT NULL,
+              equipment_condition TEXT NOT NULL,
+              compliance_observations TEXT NOT NULL,
+              violations_identified TEXT NOT NULL DEFAULT '',
+              recommended_actions TEXT NOT NULL DEFAULT '',
+              final_remarks TEXT NOT NULL,
+              noc_validity_notes TEXT NOT NULL DEFAULT '',
+              evidence_files_json TEXT NOT NULL DEFAULT '[]',
+              submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS inspection_findings (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              report_id INTEGER NOT NULL REFERENCES inspection_reports(id) ON DELETE CASCADE,
+              checklist_item TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN ('Pass', 'Fail', 'Needs Attention', 'N/A')),
+              notes TEXT NOT NULL DEFAULT ''
+            );
+
+            CREATE TABLE IF NOT EXISTS noc_records (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              noc_number TEXT NOT NULL UNIQUE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              application_id TEXT NOT NULL REFERENCES applications(id),
+              establishment_id INTEGER NOT NULL REFERENCES establishments(id),
+              issue_date TEXT NOT NULL,
+              validity_months INTEGER NOT NULL,
+              expiry_date TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN ('Active', 'Expiring Soon', 'Expired', 'Superseded', 'Revoked')),
+              issued_by INTEGER NOT NULL REFERENCES users(id),
+              previous_noc_id INTEGER REFERENCES noc_records(id),
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS equipment (
+              id TEXT PRIMARY KEY,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              establishment_id INTEGER NOT NULL REFERENCES establishments(id) ON DELETE CASCADE,
+              name TEXT NOT NULL,
+              category TEXT NOT NULL,
+              quantity INTEGER NOT NULL CHECK(quantity > 0),
+              installation_date TEXT NOT NULL,
+              expiry_date TEXT NOT NULL,
+              last_inspection_date TEXT,
+              condition TEXT NOT NULL DEFAULT 'Good',
+              status TEXT NOT NULL CHECK(status IN (
+                'Active', 'Functional', 'Used', 'Damaged', 'Expired', 'Replacement Required', 'Replaced'
+              )),
+              replacement_date TEXT,
+              document_note TEXT NOT NULL DEFAULT '',
+              replaced_by_id TEXT,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS equipment_history (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              equipment_id TEXT NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              action TEXT NOT NULL,
+              previous_status TEXT,
+              new_status TEXT NOT NULL,
+              notes TEXT NOT NULL DEFAULT '',
+              attachment_name TEXT NOT NULL DEFAULT '',
+              acted_by INTEGER NOT NULL REFERENCES users(id),
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS follow_ups (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              officer_id TEXT REFERENCES officers(id),
+              previous_follow_up_date TEXT,
+              due_date TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN ('Scheduled', 'Pending', 'Overdue', 'Completed')),
+              escalated INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS follow_up_reports (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              follow_up_id INTEGER NOT NULL UNIQUE REFERENCES follow_ups(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              equipment_used INTEGER NOT NULL DEFAULT 0,
+              equipment_functional INTEGER NOT NULL DEFAULT 1,
+              equipment_expired INTEGER NOT NULL DEFAULT 0,
+              replacement_required INTEGER NOT NULL DEFAULT 0,
+              new_equipment_installed INTEGER NOT NULL DEFAULT 0,
+              violations_exist INTEGER NOT NULL DEFAULT 0,
+              observations TEXT NOT NULL,
+              admin_reviewed INTEGER NOT NULL DEFAULT 0,
+              admin_remarks TEXT NOT NULL DEFAULT '',
+              submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS violations (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              inspection_id INTEGER REFERENCES inspections(id),
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              category TEXT NOT NULL,
+              description TEXT NOT NULL,
+              evidence_notes TEXT NOT NULL DEFAULT '',
+              required_action TEXT NOT NULL,
+              deadline TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN (
+                'Open', 'Notice Issued', 'Correction Pending', 'Verification Pending', 'Resolved', 'Escalated'
+              )),
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS corrective_actions (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              violation_id INTEGER NOT NULL REFERENCES violations(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              submission_notes TEXT NOT NULL,
+              evidence_file_name TEXT NOT NULL DEFAULT '',
+              evidence_storage_path TEXT NOT NULL DEFAULT '',
+              submitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+              verified_by TEXT REFERENCES officers(id),
+              verification_outcome TEXT NOT NULL DEFAULT '',
+              verified_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS renewal_applications (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              application_id TEXT NOT NULL UNIQUE REFERENCES applications(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              previous_noc_id INTEGER NOT NULL REFERENCES noc_records(id),
+              new_noc_id INTEGER REFERENCES noc_records(id),
+              status TEXT NOT NULL CHECK(status IN (
+                'Submitted',
+                'Under Document Verification',
+                'Document Corrections Required',
+                'Documents Verified',
+                'Physical Verification Pending',
+                'Physical Appointment Booked',
+                'First Inspection Report Submitted',
+                'First Inspection Corrections Required',
+                'Equipment Installation Pending',
+                'Readiness & Training Verification Pending',
+                'Second Inspection Pending',
+                'Second Appointment Booked',
+                'Second Inspection Unsuccessful',
+                'Second Inspection Corrections Required',
+                'Physical Inspection Completed',
+                'Physical Inspection Unsuccessful',
+                'Final Inspection Report Submitted',
+                'Final Inspection Approved',
+                'Final Inspection Rejected',
+                'Pending Final Headquarters Approval',
+                'NOC Approved',
+                'NOC Issued',
+                'NOC Issuance Rejected',
+                'Under Review',
+                'Inspection Scheduled',
+                'Approved',
+                'Rejected'
+              )),
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS penalties (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              enforcement_case_id TEXT REFERENCES enforcement_cases(id),
+              reason TEXT NOT NULL,
+              amount REAL NOT NULL CHECK(amount >= 0),
+              status TEXT NOT NULL CHECK(status IN ('Assessed', 'Paid', 'Waived', 'Disputed')),
+              assessed_by INTEGER REFERENCES users(id),
+              assessed_at TEXT NOT NULL DEFAULT (datetime('now')),
+              due_date TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS enforcement_cases (
+              id TEXT PRIMARY KEY,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              violation_id INTEGER REFERENCES violations(id),
+              noc_id INTEGER REFERENCES noc_records(id),
+              officer_id TEXT REFERENCES officers(id),
+              violation_details TEXT NOT NULL,
+              penalty_amount REAL NOT NULL DEFAULT 0,
+              assignment_date TEXT,
+              investigation_deadline TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN (
+                'Open', 'Under Investigation', 'Pending Supervisor Review', 'Legal Proceedings', 'Resolved', 'Closed'
+              )),
+              escalated INTEGER NOT NULL DEFAULT 0,
+              supervisor_approved INTEGER NOT NULL DEFAULT 0,
+              supervisor_remarks TEXT NOT NULL DEFAULT '',
+              legal_action_type TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL DEFAULT (datetime('now')),
+              closed_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS investigation_reports (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              case_id TEXT NOT NULL REFERENCES enforcement_cases(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              officer_id TEXT NOT NULL REFERENCES officers(id),
+              visit_date TEXT NOT NULL,
+              gps_coordinates TEXT NOT NULL DEFAULT '',
+              communication_log TEXT NOT NULL DEFAULT '',
+              notice_delivered INTEGER NOT NULL DEFAULT 0,
+              findings TEXT NOT NULL,
+              evidence_notes TEXT NOT NULL DEFAULT '',
+              recommendation TEXT NOT NULL,
+              submitted_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS payments (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              penalty_id INTEGER NOT NULL REFERENCES penalties(id) ON DELETE CASCADE,
+              customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+              amount REAL NOT NULL,
+              method TEXT NOT NULL,
+              reference_number TEXT NOT NULL,
+              status TEXT NOT NULL CHECK(status IN ('Pending', 'Completed')),
+              recorded_by INTEGER NOT NULL REFERENCES users(id),
+              paid_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              customer_id TEXT REFERENCES customers(id) ON DELETE CASCADE,
+              channel TEXT NOT NULL DEFAULT 'in_app' CHECK(channel IN ('in_app', 'email', 'sms')),
+              title TEXT NOT NULL,
+              message TEXT NOT NULL,
+              category TEXT NOT NULL,
+              is_read INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS audit_logs (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              actor_user_id INTEGER REFERENCES users(id),
+              actor_role TEXT NOT NULL,
+              action TEXT NOT NULL,
+              entity_type TEXT NOT NULL,
+              entity_id TEXT NOT NULL,
+              customer_id TEXT,
+              details TEXT NOT NULL DEFAULT '',
+              created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS government_rules (
+              key TEXT PRIMARY KEY,
+              label TEXT NOT NULL,
+              value_json TEXT NOT NULL,
+              description TEXT NOT NULL,
+              updated_by INTEGER REFERENCES users(id),
+              updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS notification_templates (
+              event_key TEXT PRIMARY KEY,
+              label TEXT NOT NULL,
+              subject_template TEXT NOT NULL,
+              body_template TEXT NOT NULL,
+              channel TEXT NOT NULL DEFAULT 'email' CHECK(channel IN ('in_app', 'email', 'sms')),
+              updated_by INTEGER REFERENCES users(id),
+              updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            """
+        )
+        conn.commit()
+        _migrate_workflow_schema(conn)
+        _seed_default_rules(conn)
+        _seed_default_notification_templates(conn)
+        conn.commit()
     finally:
         conn.close()
