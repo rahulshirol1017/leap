@@ -179,3 +179,22 @@ def save_uploaded_file(file_name:str,mime_type:raw_bytes:bytes,*,allow_video:boo
         'safeFileName': safe_base,
         'mimeType': mime_type or ('video/mp4' if ext == '.mp4' else 'application/octet-stream'),
     }
+
+def resolve_safe_upload_path(storage_name:str)->Path|None:
+    raw = str(storage_name or '').strip()
+    if not raw:
+        return None
+    uploads_root = UPLOADS_DIR.resolve()
+    candidates: list[Path] = []
+    p = Path(raw)
+    if p.is_absolute():
+        candidates.append(p.resolve())
+    else:
+        candidates.append((uploads_root / p).resolve())
+    base_name = os.path.basename(raw)
+    if base_name:
+        candidates.append((uploads_root / base_name).resolve())
+    for candidate in candidates:
+        if candidate.is_relative_to(uploads_root) and candidate.is_file():
+            return candidate
+    return None
