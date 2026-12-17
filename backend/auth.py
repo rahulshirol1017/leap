@@ -3,10 +3,10 @@ import re
 import secrets
 import sqlite3
 import time
-from pathlib import path
-from typing import any
+from pathlib import Path
+from typing import Any
 
-from.backend.db import UPLOADS_DIR,get_connection
+from backend.db import UPLOADS_DIR,get_connection
 
 ALLOWED_MIME_TYPES:dict[str,str]={
     'application/pdf':'.pdf',
@@ -51,19 +51,19 @@ def load_auth_user(user_id:int,conn:sqlite3.Connection|None = None)->dict[str,An
                 if off:
                     result['officerId']=off['id']
                 return result
-            finally:
-                if close_conn:
-                    conn.close()
+    finally:
+        if close_conn:
+            conn.close()
 
 def require_role(auth_user:dict[str,Any]|None,*roles:str)->dict[str,Any]:
      if not auth_user:
         raise PermissionError('Authentication required.')
-    fresh_user = load_auth_user(int(auth_user['id']))
-    if not fresh_user:
-        raise PermissionError('Account not found.')
-    if roles and fresh_user['role'] not in roles:
-        raise PermissionError('Insufficient permissions for this action.')
-    return fresh_user
+        fresh_user = load_auth_user(int(auth_user['id']))
+        if not fresh_user:
+            raise PermissionError('Account not found.')
+        if roles and fresh_user['role'] not in roles:
+            raise PermissionError('Insufficient permissions for this action.')
+        return fresh_user
 
 def is_officer_assigned_to_customer(conn:sqlite3.Connection,officer_id:str,customer_id:str)->bool:
      for sql in (
@@ -74,7 +74,7 @@ def is_officer_assigned_to_customer(conn:sqlite3.Connection,officer_id:str,custo
     ):
         if conn.execute(sql, (officer_id, customer_id)).fetchone():
             return True
-    return False
+        return False
 
 def can_access_customer_record(conn:sqlite3.Connection,auth_user:dict[str,Any]|None,customer_id:str)->bool:
     if not auth_user:
@@ -94,7 +94,7 @@ def log_audit(conn:sqlite3.Connection,actor_user_id: int|None,actor_role:str,act
         """,
         (actor_user_id, actor_role, action, entity_type, entity_id, customer_id, details),
     )
-def create_notification(conn.sqlite3.Connection,user_id:int,customer_id:str|None, title:str,message:str,category:str,channel:str='in_app',)->None:
+def create_notification(conn:sqlite3.Connection,user_id:int,customer_id:str|None, title:str,message:str,category:str,channel:str='in_app',)->None:
      conn.execute(
         """
         INSERT INTO notifications (user_id, customer_id, channel, title, message, category)
@@ -102,13 +102,12 @@ def create_notification(conn.sqlite3.Connection,user_id:int,customer_id:str|None
         """,
         (user_id, customer_id, channel, title, message, category),
     )
-def notify_all_admins(conn:sqlite3:Connection,customer_id:str|None,title:str,message:str,category:str,)->None:
+def notify_all_admins(conn:sqlite3.Connection,customer_id:str|None,title:str,message:str,category:str,)->None:
     admins = conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchall()
     for a in admins:
         create_notification(conn, a['id'], customer_id, title, message, category, 'in_app')
 
-def save_uploaded_file(file_name:str,mime_type:raw_bytes:bytes,*,allow_video:bool=False,allow_documents:bool=True,)->dict[str,Any]:
-    dict[str, Any]:
+def save_uploaded_file(file_name:str,mime_type:str,raw_bytes:bytes,*,allow_video:bool=False,allow_documents:bool=True,)->dict[str,Any]:
     mime_l = (mime_type or '').lower().split(';', 1)[0].strip()
     lower_name = (file_name or '').lower()
     ext: str | None = None
