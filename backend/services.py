@@ -142,3 +142,4 @@ def login_user(email: str, password: str, allowed_roles: tuple[str, ...] | None 
             'User signed in',
         )
         return auth_user
+
