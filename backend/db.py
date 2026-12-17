@@ -675,7 +675,7 @@ def init_database() -> None:
     finally:
         conn.close()
 
-ef _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
+def _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
     app_ddl_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='applications'").fetchone()
     app_ddl = app_ddl_row['sql'] if app_ddl_row else ''
     app_cols = {r[1] for r in conn.execute('PRAGMA table_info(applications)').fetchall()}
@@ -832,3 +832,87 @@ ef _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
                 )
                 """
             )
+            conn.execute(
+                f"""
+                INSERT INTO inspections (id, customer_id, application_id, appointment_id, officer_id, inspection_stage, scheduled_date, status, created_at)
+                SELECT id, customer_id, application_id, appointment_id, officer_id, {stage_sel}, scheduled_date,
+                  CASE status
+                    WHEN 'Completed' THEN 'Successful'
+                    WHEN 'Failed' THEN 'Unsuccessful'
+                    ELSE status
+                  END,
+                  created_at
+                FROM _tmp_inspections_mig
+                """
+            )
+            conn.execute('DROP TABLE _tmp_inspections_mig')
+
+        if needs_ren_mig:
+            conn.execute('DROP TABLE IF EXISTS _tmp_renewals_mig')
+            conn.execute('CREATE TABLE _tmp_renewals_mig AS SELECT * FROM renewal_applications')
+            conn.execute('DROP TABLE renewal_applications')
+            conn.execute(
+                """
+                CREATE TABLE renewal_applications (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  application_id TEXT NOT NULL UNIQUE REFERENCES applications(id) ON DELETE CASCADE,
+                  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                  previous_noc_id INTEGER NOT NULL REFERENCES noc_records(id),
+                  new_noc_id INTEGER REFERENCES noc_records(id),
+                  status TEXT NOT NULL CHECK(status IN (
+                    'Submitted',
+                    'Under Document Verification',
+                    'Document Corrections Required',
+                    'Documents Verified',
+                    'Physical Verification Pending',
+                    'Physical Appointment Booked',
+                    'First Inspection Report Submitted',
+                    'First Inspection Corrections Required',
+                    'Equipment Installation Pending',
+                    'Readiness & Training Verification Pending',
+                    'Second Inspection Pending',
+                    'Second Appointment Booked',
+                    'Second Inspection Unsuccessful',
+                    'Second Inspection Corrections Required',
+                    'Physical Inspection Completed',
+                    'Physical Inspection Unsuccessful',
+                    'Final Inspection Report Submitted',
+                    'Final Inspection Approved',
+                    'Final Inspection Rejected',
+                    'Pending Final Headquarters Approval',
+                    'NOC Approved',
+                    'NOC Issued',
+                    'NOC Issuance Rejected',
+                    'Under Review',
+                    'Inspection Scheduled',
+                    'Approved',
+                    'Rejected'
+                  )),
+                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO renewal_applications (id, application_id, customer_id, previous_noc_id, new_noc_id, status, created_at)
+                SELECT id, application_id, customer_id, previous_noc_id, new_noc_id,
+                  CASE status
+                    WHEN 'Under Review' THEN 'Under Document Verification'
+                    WHEN 'Inspection Scheduled' THEN 'Physical Appointment Booked'
+                    WHEN 'Approved' THEN 'NOC Issued'
+                    ELSE status
+                  END,
+                  created_at
+                FROM _tmp_renewals_mig
+                """
+            )
+            conn.execute('DROP TABLE _tmp_renewals_mig')
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute('PRAGMA foreign_keys = ON;')
+
+            
