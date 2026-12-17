@@ -56,7 +56,7 @@ def run_compliance_sweep(actor_user_id: int | None = None) -> dict[str, int]:
                             noc["customer_user_id"],
                             noc["customer_id"],
                             title,
-                            f"Your Fire NOC {noc['noc_number']} expires on {noc['expiry_date']} ({days_left} day(s) remaining). Please submit a renewal application."
+                            f"Your Fire NOC {noc['noc_number']} expires on {noc['expiry_date']} ({days_left} day(s) remaining). Please submit a renewal application.",
                             'renewal',
                             'email',
                         )
