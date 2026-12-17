@@ -23,8 +23,8 @@ ALLOWED_VIDEO_MIME_TYPES:dict[str,str]={
     'video/avi':'.avi',
 }
 
-MAX_UPLOAD_BYTES=5*1024*1024 #5MB
-MAX_VIDEO_UPLOAD_BYTES=25*1024*1024 #25MB
+MAX_UPLOAD_BYTES=5*1024*1024 #5MB PER IMAGE
+MAX_VIDEO_UPLOAD_BYTES=25*1024*1024 #25MB PER VIDEO
 
 def load_auth_user(user_id:int,conn:sqlite3.Connection|None = None)->dict[str,Any]|None:
     close_conn=False
