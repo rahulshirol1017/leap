@@ -26,7 +26,7 @@ ALLOWED_VIDEO_MIME_TYPES:dict[str,str]={
 MAX_UPLOAD_BYTES=5*1024*1024 #5MB
 MAX_VIDEO_UPLOAD_BYTES=25*1024*1024 #25MB
 
-def load_auth_user(user_id:int,conn:sqlite3.Connections= |None = None)->dict[str,Any]|None:
+def load_auth_user(user_id:int,conn:sqlite3.Connection|None = None)->dict[str,Any]|None:
     close_conn=False
     if conn is None:
         conn=get_connection()
@@ -102,4 +102,7 @@ def create_notification(conn.sqlite3.Connection,user_id:int,customer_id:str|None
         """,
         (user_id, customer_id, channel, title, message, category),
     )
-    
+def notify_all_admins(conn:sqlite3:Connection,customer_id:str|None,title:str,message:str,category:str,)->None:
+    admins = conn.execute("SELECT id FROM users WHERE role = 'admin'").fetchall()
+    for a in admins:
+        create_notification(conn, a['id'], customer_id, title, message, category, 'in_app')
