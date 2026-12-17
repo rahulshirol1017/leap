@@ -32,3 +32,16 @@ def get_connection() -> sqlite3.Connection:
     conn.execute('PRAGMA foreign_keys = ON;')
     conn.execute('PRAGMA journal_mode = WAL;')
     return conn
+
+@contextmanager
+def db_transaction() -> Iterator[sqlite3.Connection]:
+    conn = get_connection()
+    try:
+        conn.execute('BEGIN')
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
