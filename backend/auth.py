@@ -47,4 +47,10 @@ def load_auth_user(user_id:int,conn:sqlite3.Connections= |None = None)->dict[str
             if cust:
                 result['customerId']=cust['id']
             elif user['role']=='officer':
-                off=conn.execute('SELECT id FROM officers WHERE user_id=?',(user['id'],))
+                off=conn.execute('SELECT id FROM officers WHERE user_id=?',(user['id'],)).fetchone()
+                if off:
+                    result['officerId']=off['id']
+                return result
+            finally:
+                if close_conn:
+                    conn.close()
