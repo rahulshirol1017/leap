@@ -1058,4 +1058,207 @@ def _seed_default_notification_templates(conn: sqlite3.Connection) -> None:
             'email',
         ),
     ]
+    for key, label, subj, body, channel in templates:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO notification_templates (event_key, label, subject_template, body_template, channel)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (key, label, subj, body, channel),
+        )
+
+
+def _seed_default_rules(conn: sqlite3.Connection) -> None:
+    rules = [
+        (
+            'required_document_categories',
+            'Required NOC Application Documents',
+            ['Building Floor Plan', 'Fire Safety Equipment Layout', 'Structural Stability Certificate', 'Occupancy Permit', 'Electrical Safety Certificate'],
+            'Document categories required for new and renewal Fire NOC applications.',
+        ),
+        (
+            'inspection_checklist_items',
+            'Physical Inspection Checklist',
+            ['Fire extinguishers', 'Fire alarms', 'Sprinkler systems', 'Emergency exits', 'Emergency staircases', 'Fire hydrants', 'Emergency lighting'],
+            'Mandatory inspection checklist items verified during on-site physical inspection.',
+        ),
+        (
+            'noc_validity_months',
+            'Default NOC Validity Period (Months)',
+            12,
+            'Prescribed validity duration in months when a new or renewed NOC is issued.',
+        ),
+        (
+            'follow_up_interval_months',
+            'Mandatory Follow-Up Interval (Months)',
+            6,
+            'Interval in months for periodic post-NOC safety follow-up inspections.',
+        ),
+        (
+            'renewal_reminder_days',
+            'NOC Renewal Reminder Thresholds (Days)',
+            [30, 15, 7],
+            'Days before NOC expiry when mandatory customer reminders are generated.',
+        ),
+        (
+            'violation_correction_days',
+            'Corrective Action Deadline (Days)',
+            15,
+            'Default deadline in days allocated to resolve an identified safety violation.',
+        ),
+        (
+            'expired_noc_grace_days',
+            'Expired NOC Grace Period (Days)',
+            7,
+            'Configured grace period after NOC expiry before penalty and enforcement escalation.',
+        ),
+        (
+            'expired_noc_penalty_amount',
+            'Prescribed Expired NOC Penalty Amount',
+            5000,
+            'Configurable administrative penalty unit assessed for operating with an expired NOC past grace period.',
+        ),
+        (
+            'investigation_deadline_days',
+            'Enforcement Investigation Deadline (Days)',
+            14,
+            'Mandatory deadline in days for an assigned investigating officer to submit findings.',
+        ),
+        (
+            'training_required',
+            'Mandatory Fire Safety Training Required',
+            True,
+            'Whether at least one designated representative must complete verified fire safety training before the Second Physical Inspection.',
+        ),
+        (
+            'training_min_percentage',
+            'Minimum Fire Safety Training Score (%)',
+            75,
+            'Minimum prescribed fire safety training percentage score required for verification.',
+        ),
+        (
+            'training_min_personnel',
+            'Minimum Trained Designated Personnel',
+            1,
+            'Minimum number of verified trained designated persons required per application.',
+        ),
+        (
+            'training_certificate_required',
+            'Require Training Certificate / Supporting Evidence',
+            True,
+            'Whether uploading a training certificate or supporting proof is mandatory for training verification.',
+        ),
+        (
+            'second_inspection_video_required',
+            'Require Video Evidence for Second Physical Trial',
+            True,
+            'Whether mandatory video proof of the practical fire safety trial must be uploaded before submitting the Final Inspection Report.',
+        ),
+    ]
+    for key, label, val, desc in rules:
+        conn.execute(
+            'INSERT OR IGNORE INTO government_rules (key, label, value_json, description) VALUES (?, ?, ?, ?)',
+            (key, label, json.dumps(val), desc),
+        )
+
+
+def get_rule(conn: sqlite3.Connection, key: str, fallback: Any) -> Any:
+    row = conn.execute('SELECT value_json FROM government_rules WHERE key = ?', (key,)).fetchone()
+    if not row:
+        return fallback
+    try:
+        return json.loads(row['value_json'])
+    except Exception:
+        return fallback
+
+
+def generate_customer_id(conn: sqlite3.Connection) -> str:
+    rows = conn.execute("SELECT id FROM customers WHERE id LIKE 'FNOC-%'").fetchall()
+    max_num = 10000
+    for r in rows:
+        try:
+            n = int(r['id'].replace('FNOC-', ''))
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'FNOC-{max_num + 1}'
+
+
+def generate_application_id(conn: sqlite3.Connection) -> str:
+    year = datetime.now(timezone.utc).year
+    rows = conn.execute('SELECT id FROM applications').fetchall()
+    max_num = 0
+    for r in rows:
+        parts = r['id'].split('-')
+        try:
+            n = int(parts[-1])
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'APP-{year}-{max_num + 1:04d}'
+
+
+def generate_noc_number(conn: sqlite3.Connection) -> str:
+    year = datetime.now(timezone.utc).year
+    rows = conn.execute('SELECT noc_number FROM noc_records').fetchall()
+    max_num = 0
+    for r in rows:
+        parts = r['noc_number'].split('-')
+        try:
+            n = int(parts[-1])
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'NOC-{year}-{max_num + 1:04d}'
+
+
+def generate_enforcement_case_id(conn: sqlite3.Connection) -> str:
+    year = datetime.now(timezone.utc).year
+    rows = conn.execute('SELECT id FROM enforcement_cases').fetchall()
+    max_num = 0
+    for r in rows:
+        parts = r['id'].split('-')
+        try:
+            n = int(parts[-1])
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'ENF-{year}-{max_num + 1:03d}'
+
+
+def compute_compliance_score(conn: sqlite3.Connection, customer_id: str) -> dict[str, Any]:
+    latest_noc = conn.execute(
+        'SELECT * FROM noc_records WHERE customer_id = ? ORDER BY id DESC LIMIT 1',
+        (customer_id,),
+    ).fetchone()
+
+    equipment_rows = conn.execute(
+        "SELECT * FROM equipment WHERE customer_id = ? AND status != 'Replaced'",
+        (customer_id,),
+    ).fetchall()
+
+    latest_report = conn.execute(
+        'SELECT * FROM inspection_reports WHERE customer_id = ? ORDER BY id DESC LIMIT 1',
+        (customer_id,),
+    ).fetchone()
+
+    findings = (
+        conn.execute('SELECT * FROM inspection_findings WHERE report_id = ?', (latest_report['id'],)).fetchall()
+        if latest_report
+        else []
+    )
+
+    open_violations = conn.execute(
+        "SELECT * FROM violations WHERE customer_id = ? AND status != 'Resolved'",
+        (customer_id,),
+    ).fetchall()
+
+    latest_follow_up = conn.execute(
+        'SELECT * FROM follow_ups WHERE customer_id = ? ORDER BY id DESC LIMIT 1',
+        (customer_id,),
+    ).fetchone()
             
