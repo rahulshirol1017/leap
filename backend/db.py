@@ -915,4 +915,350 @@ def _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
     finally:
         conn.execute('PRAGMA foreign_keys = ON;')
 
+def _seed_default_notification_templates(conn: sqlite3.Connection) -> None:
+    templates = [
+        (
+            'application_submitted',
+            '1. Application Submitted',
+            'Fire NOC Application Submitted ({application_id})',
+            'Your Fire NOC application {application_id} for {establishment_name} has been submitted for Headquarters document verification.',
+            'email',
+        ),
+        (
+            'documents_verified',
+            '2. Documents Verified by Headquarters',
+            'Documents Verified — Physical Verification Unlocked ({application_id})',
+            'Headquarters has verified all uploaded compliance documents for application {application_id} ({establishment_name}). You may now book your Physical Verification appointment in the Customer Portal.',
+            'email',
+        ),
+        (
+            'document_correction_requested',
+            '3. Document Correction Requested',
+            'Document Corrections Required ({application_id})',
+            'Headquarters requested corrections for application {application_id} ({establishment_name}). Affected document(s): {document_names}. Remarks: {remarks}',
+            'email',
+        ),
+        (
+            'corrected_documents_resubmitted',
+            '4. Corrected Documents Resubmitted',
+            'Corrected Documents Resubmitted ({application_id})',
+            'Your corrected compliance document(s) for application {application_id} ({establishment_name}) have been resubmitted for Headquarters verification.',
+            'email',
+        ),
+        (
+            'physical_appointment_confirmed',
+            '5. Physical Appointment Booking Confirmed',
+            'Physical Verification Appointment Confirmed ({application_id})',
+            'Your Physical Verification appointment for application {application_id} ({establishment_name}) is confirmed for {slot_date} at {slot_time}.',
+            'email',
+        ),
+        (
+            'physical_inspection_completed',
+            '6. Physical Inspection Completed (Successful)',
+            'Physical Inspection Completed Successfully ({application_id})',
+            'Physical inspection for application {application_id} ({establishment_name}) has been marked Successful. Remarks: {remarks}',
+            'email',
+        ),
+        (
+            'physical_inspection_unsuccessful',
+            '7. Physical Inspection Unsuccessful',
+            'Physical Inspection Marked Unsuccessful ({application_id})',
+            'Physical inspection for application {application_id} ({establishment_name}) was marked Unsuccessful. Observations/Remarks: {remarks}',
+            'email',
+        ),
+        (
+            'noc_submitted_for_final_approval',
+            '8. Submitted for Final NOC Approval',
+            'Application Submitted for Final Headquarters NOC Approval ({application_id})',
+            'Application {application_id} ({establishment_name}) has cleared document and physical verification and is now Pending Final Headquarters Approval.',
+            'email',
+        ),
+        (
+            'final_noc_approved',
+            '9. Final NOC Approval Granted & Issued',
+            'Fire NOC Approved & Issued: {noc_number}',
+            'Congratulations! Final Headquarters approval has been granted for application {application_id} ({establishment_name}). Official Fire NOC {noc_number} is issued (valid {issue_date} to {expiry_date}) and ready for download. Next mandatory follow-up: {next_follow_up_date}.',
+            'email',
+        ),
+        (
+            'noc_issuance_rejected',
+            '10. NOC Issuance Rejected',
+            'NOC Issuance Request Rejected ({application_id})',
+            'Headquarters has rejected NOC issuance for application {application_id} ({establishment_name}). Remarks: {remarks}',
+            'email',
+        ),
+        (
+            'first_inspection_submitted',
+            '11. First Inspection Report Submitted to HQ',
+            'First Physical Inspection Report Submitted ({application_id})',
+            'Inspecting officer submitted the Stage 1 Initial Site Assessment & Equipment Recommendations for application {application_id} ({establishment_name}) for Headquarters review.',
+            'in_app',
+        ),
+        (
+            'first_inspection_approved',
+            '12. First Inspection Report Approved by HQ',
+            'First Inspection Approved — Equipment Setup Unlocked ({application_id})',
+            'Headquarters approved the First Physical Inspection Report for application {application_id} ({establishment_name}). View approved fire safety equipment requirements & complete Fire Safety Training in Fire Safety Equipment Compliance. Instructions: {remarks}',
+            'email',
+        ),
+        (
+            'first_inspection_rejected',
+            '13. First Inspection Report Returned / Rejected',
+            'First Inspection Report Corrections Required ({application_id})',
+            'Headquarters returned or rejected the First Physical Inspection Report for application {application_id} ({establishment_name}). Remarks: {remarks}',
+            'email',
+        ),
+        (
+            'customer_equipment_readiness_submitted',
+            '14. Customer Equipment Readiness Declared',
+            'Customer Equipment Readiness Declared ({application_id})',
+            'Customer declared all required fire safety equipment installed for {application_id} ({establishment_name}). Verification of equipment readiness & training is pending.',
+            'in_app',
+        ),
+        (
+            'training_verified',
+            '15. Fire Safety Training & Readiness Verified',
+            'Training & Readiness Verified — 2nd Inspection Unlocked ({application_id})',
+            'Fire safety training & compliance requirements for application {application_id} ({establishment_name}) have been verified. {remarks}',
+            'email',
+        ),
+        (
+            'training_rejected',
+            '16. Fire Safety Training Corrections Required',
+            'Fire Safety Training Verification Rejected ({application_id})',
+            'Fire safety training submission for application {application_id} ({establishment_name}) requires corrections before verification. Remarks: {remarks}',
+            'email',
+        ),
+        (
+            'second_appointment_confirmed',
+            '17. Second Inspection (Practical Trial) Appointment Confirmed',
+            'Second Physical Inspection Confirmed ({application_id})',
+            'Your Second Physical Inspection (Practical Fire Safety Trial) appointment for application {application_id} ({establishment_name}) is confirmed for {slot_date} at {slot_time}.',
+            'email',
+        ),
+        (
+            'final_inspection_submitted',
+            '18. Final Inspection Report & Trial Video Submitted',
+            'Final Inspection & Trial Video Submitted to HQ ({application_id})',
+            'Officer submitted the Stage 2 Practical Trial Report & mandatory video evidence for application {application_id} ({establishment_name}) for Headquarters approval.',
+            'in_app',
+        ),
+        (
+            'final_inspection_approved',
+            '19. Final Inspection Report Approved by HQ',
+            'Final Physical Inspection Approved ({application_id})',
+            'Headquarters approved the Final Physical Inspection Report & Practical Trial for application {application_id} ({establishment_name}). Application is now eligible for NOC issuance processing. Remarks: {remarks}',
+            'email',
+        ),
+        (
+            'final_inspection_rejected',
+            '20. Final Inspection Report Returned / Rejected',
+            'Final Inspection Verification Action Required ({application_id})',
+            'Headquarters rejected or requested additional evidence for the Final Inspection Report of application {application_id} ({establishment_name}). Remarks: {remarks}',
+            'email',
+        ),
+    ]
+    for key, label, subj, body, channel in templates:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO notification_templates (event_key, label, subject_template, body_template, channel)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (key, label, subj, body, channel),
+        )
+
+
+def _seed_default_rules(conn: sqlite3.Connection) -> None:
+    rules = [
+        (
+            'required_document_categories',
+            'Required NOC Application Documents',
+            ['Building Floor Plan', 'Fire Safety Equipment Layout', 'Structural Stability Certificate', 'Occupancy Permit', 'Electrical Safety Certificate'],
+            'Document categories required for new and renewal Fire NOC applications.',
+        ),
+        (
+            'inspection_checklist_items',
+            'Physical Inspection Checklist',
+            ['Fire extinguishers', 'Fire alarms', 'Sprinkler systems', 'Emergency exits', 'Emergency staircases', 'Fire hydrants', 'Emergency lighting'],
+            'Mandatory inspection checklist items verified during on-site physical inspection.',
+        ),
+        (
+            'noc_validity_months',
+            'Default NOC Validity Period (Months)',
+            12,
+            'Prescribed validity duration in months when a new or renewed NOC is issued.',
+        ),
+        (
+            'follow_up_interval_months',
+            'Mandatory Follow-Up Interval (Months)',
+            6,
+            'Interval in months for periodic post-NOC safety follow-up inspections.',
+        ),
+        (
+            'renewal_reminder_days',
+            'NOC Renewal Reminder Thresholds (Days)',
+            [30, 15, 7],
+            'Days before NOC expiry when mandatory customer reminders are generated.',
+        ),
+        (
+            'violation_correction_days',
+            'Corrective Action Deadline (Days)',
+            15,
+            'Default deadline in days allocated to resolve an identified safety violation.',
+        ),
+        (
+            'expired_noc_grace_days',
+            'Expired NOC Grace Period (Days)',
+            7,
+            'Configured grace period after NOC expiry before penalty and enforcement escalation.',
+        ),
+        (
+            'expired_noc_penalty_amount',
+            'Prescribed Expired NOC Penalty Amount',
+            5000,
+            'Configurable administrative penalty unit assessed for operating with an expired NOC past grace period.',
+        ),
+        (
+            'investigation_deadline_days',
+            'Enforcement Investigation Deadline (Days)',
+            14,
+            'Mandatory deadline in days for an assigned investigating officer to submit findings.',
+        ),
+        (
+            'training_required',
+            'Mandatory Fire Safety Training Required',
+            True,
+            'Whether at least one designated representative must complete verified fire safety training before the Second Physical Inspection.',
+        ),
+        (
+            'training_min_percentage',
+            'Minimum Fire Safety Training Score (%)',
+            75,
+            'Minimum prescribed fire safety training percentage score required for verification.',
+        ),
+        (
+            'training_min_personnel',
+            'Minimum Trained Designated Personnel',
+            1,
+            'Minimum number of verified trained designated persons required per application.',
+        ),
+        (
+            'training_certificate_required',
+            'Require Training Certificate / Supporting Evidence',
+            True,
+            'Whether uploading a training certificate or supporting proof is mandatory for training verification.',
+        ),
+        (
+            'second_inspection_video_required',
+            'Require Video Evidence for Second Physical Trial',
+            True,
+            'Whether mandatory video proof of the practical fire safety trial must be uploaded before submitting the Final Inspection Report.',
+        ),
+    ]
+    for key, label, val, desc in rules:
+        conn.execute(
+            'INSERT OR IGNORE INTO government_rules (key, label, value_json, description) VALUES (?, ?, ?, ?)',
+            (key, label, json.dumps(val), desc),
+        )
+
+
+def get_rule(conn: sqlite3.Connection, key: str, fallback: Any) -> Any:
+    row = conn.execute('SELECT value_json FROM government_rules WHERE key = ?', (key,)).fetchone()
+    if not row:
+        return fallback
+    try:
+        return json.loads(row['value_json'])
+    except Exception:
+        return fallback
+
+
+def generate_customer_id(conn: sqlite3.Connection) -> str:
+    rows = conn.execute("SELECT id FROM customers WHERE id LIKE 'FNOC-%'").fetchall()
+    max_num = 10000
+    for r in rows:
+        try:
+            n = int(r['id'].replace('FNOC-', ''))
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'FNOC-{max_num + 1}'
+
+
+def generate_application_id(conn: sqlite3.Connection) -> str:
+    year = datetime.now(timezone.utc).year
+    rows = conn.execute('SELECT id FROM applications').fetchall()
+    max_num = 0
+    for r in rows:
+        parts = r['id'].split('-')
+        try:
+            n = int(parts[-1])
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'APP-{year}-{max_num + 1:04d}'
+
+
+def generate_noc_number(conn: sqlite3.Connection) -> str:
+    year = datetime.now(timezone.utc).year
+    rows = conn.execute('SELECT noc_number FROM noc_records').fetchall()
+    max_num = 0
+    for r in rows:
+        parts = r['noc_number'].split('-')
+        try:
+            n = int(parts[-1])
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'NOC-{year}-{max_num + 1:04d}'
+
+
+def generate_enforcement_case_id(conn: sqlite3.Connection) -> str:
+    year = datetime.now(timezone.utc).year
+    rows = conn.execute('SELECT id FROM enforcement_cases').fetchall()
+    max_num = 0
+    for r in rows:
+        parts = r['id'].split('-')
+        try:
+            n = int(parts[-1])
+            if n > max_num:
+                max_num = n
+        except ValueError:
+            continue
+    return f'ENF-{year}-{max_num + 1:03d}'
+
+
+def compute_compliance_score(conn: sqlite3.Connection, customer_id: str) -> dict[str, Any]:
+    latest_noc = conn.execute(
+        'SELECT * FROM noc_records WHERE customer_id = ? ORDER BY id DESC LIMIT 1',
+        (customer_id,),
+    ).fetchone()
+
+    equipment_rows = conn.execute(
+        "SELECT * FROM equipment WHERE customer_id = ? AND status != 'Replaced'",
+        (customer_id,),
+    ).fetchall()
+
+    latest_report = conn.execute(
+        'SELECT * FROM inspection_reports WHERE customer_id = ? ORDER BY id DESC LIMIT 1',
+        (customer_id,),
+    ).fetchone()
+
+    findings = (
+        conn.execute('SELECT * FROM inspection_findings WHERE report_id = ?', (latest_report['id'],)).fetchall()
+        if latest_report
+        else []
+    )
+
+    open_violations = conn.execute(
+        "SELECT * FROM violations WHERE customer_id = ? AND status != 'Resolved'",
+        (customer_id,),
+    ).fetchall()
+
+    latest_follow_up = conn.execute(
+        'SELECT * FROM follow_ups WHERE customer_id = ? ORDER BY id DESC LIMIT 1',
+        (customer_id,),
+    ).fetchone()
             
