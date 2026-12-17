@@ -675,7 +675,7 @@ def init_database() -> None:
     finally:
         conn.close()
 
-ef _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
+def _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
     app_ddl_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='applications'").fetchone()
     app_ddl = app_ddl_row['sql'] if app_ddl_row else ''
     app_cols = {r[1] for r in conn.execute('PRAGMA table_info(applications)').fetchall()}
@@ -745,3 +745,174 @@ ef _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
                     'NOC Issuance Rejected',
                     'Rejected'
                   )),
+                  applicant_name TEXT NOT NULL,
+                  contact_phone TEXT NOT NULL,
+                  contact_email TEXT NOT NULL,
+                  building_details_json TEXT NOT NULL DEFAULT '{}',
+                  remarks TEXT NOT NULL DEFAULT '',
+                  doc_verified_by INTEGER REFERENCES users(id),
+                  doc_verified_at TEXT,
+                  equipment_readiness_confirmed INTEGER NOT NULL DEFAULT 0,
+                  equipment_readiness_at TEXT,
+                  equipment_readiness_notes TEXT NOT NULL DEFAULT '',
+                  equipment_readiness_verified INTEGER NOT NULL DEFAULT 0,
+                  equipment_readiness_verified_by INTEGER REFERENCES users(id),
+                  equipment_readiness_verified_at TEXT,
+                  equipment_readiness_verifier_remarks TEXT NOT NULL DEFAULT '',
+                  noc_initiated_by INTEGER REFERENCES users(id),
+                  noc_initiated_at TEXT,
+                  noc_initiation_remarks TEXT NOT NULL DEFAULT '',
+                  hq_reviewed_by INTEGER REFERENCES users(id),
+                  hq_reviewed_at TEXT,
+                  hq_review_remarks TEXT NOT NULL DEFAULT '',
+                  submitted_at TEXT,
+                  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+                """
+            )
+            def _opt_col(name: str, default_sql: str) -> str:
+                return name if name in old_cols else default_sql
+
+            conn.execute(
+                f"""
+                INSERT INTO applications (
+                  id, customer_id, establishment_id, type, status,
+                  applicant_name, contact_phone, contact_email,
+                  building_details_json, remarks,
+                  doc_verified_by, doc_verified_at,
+                  equipment_readiness_confirmed, equipment_readiness_at, equipment_readiness_notes,
+                  equipment_readiness_verified, equipment_readiness_verified_by,
+                  equipment_readiness_verified_at, equipment_readiness_verifier_remarks,
+                  noc_initiated_by, noc_initiated_at, noc_initiation_remarks,
+                  hq_reviewed_by, hq_reviewed_at, hq_review_remarks,
+                  submitted_at, updated_at
+                )
+                SELECT
+                  id, customer_id, establishment_id, type,
+                  CASE status
+                    WHEN 'Under Review' THEN 'Under Document Verification'
+                    WHEN 'Verification Pending' THEN 'Under Document Verification'
+                    WHEN 'Correction Required' THEN 'Document Corrections Required'
+                    WHEN 'Inspection Scheduled' THEN 'Physical Appointment Booked'
+                    WHEN 'Approved' THEN 'NOC Issued'
+                    ELSE status
+                  END,
+                  applicant_name, contact_phone, contact_email,
+                  building_details_json, remarks,
+                  {_opt_col('doc_verified_by', 'NULL')}, {_opt_col('doc_verified_at', 'NULL')},
+                  {_opt_col('equipment_readiness_confirmed', '0')}, {_opt_col('equipment_readiness_at', 'NULL')}, {_opt_col('equipment_readiness_notes', "''")},
+                  {_opt_col('equipment_readiness_verified', '0')}, {_opt_col('equipment_readiness_verified_by', 'NULL')},
+                  {_opt_col('equipment_readiness_verified_at', 'NULL')}, {_opt_col('equipment_readiness_verifier_remarks', "''")},
+                  {_opt_col('noc_initiated_by', 'NULL')}, {_opt_col('noc_initiated_at', 'NULL')}, {_opt_col('noc_initiation_remarks', "''")},
+                  {_opt_col('hq_reviewed_by', 'NULL')}, {_opt_col('hq_reviewed_at', 'NULL')}, {_opt_col('hq_review_remarks', "''")},
+                  submitted_at, updated_at
+                FROM _tmp_applications_mig
+                """
+            )
+            conn.execute('DROP TABLE _tmp_applications_mig')
+
+        if needs_insp_mig:
+            conn.execute('DROP TABLE IF EXISTS _tmp_inspections_mig')
+            conn.execute('CREATE TABLE _tmp_inspections_mig AS SELECT * FROM inspections')
+            old_insp_cols = {r[1] for r in conn.execute('PRAGMA table_info(_tmp_inspections_mig)').fetchall()}
+            stage_sel = 'inspection_stage' if 'inspection_stage' in old_insp_cols else '1'
+            conn.execute('DROP TABLE inspections')
+            conn.execute(
+                """
+                CREATE TABLE inspections (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                  application_id TEXT REFERENCES applications(id),
+                  appointment_id INTEGER REFERENCES appointments(id),
+                  officer_id TEXT NOT NULL REFERENCES officers(id),
+                  inspection_stage INTEGER NOT NULL DEFAULT 1,
+                  scheduled_date TEXT NOT NULL,
+                  status TEXT NOT NULL DEFAULT 'Scheduled' CHECK(status IN ('Scheduled', 'Completed', 'Failed', 'Successful', 'Unsuccessful')),
+                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+                """
+            )
+            conn.execute(
+                f"""
+                INSERT INTO inspections (id, customer_id, application_id, appointment_id, officer_id, inspection_stage, scheduled_date, status, created_at)
+                SELECT id, customer_id, application_id, appointment_id, officer_id, {stage_sel}, scheduled_date,
+                  CASE status
+                    WHEN 'Completed' THEN 'Successful'
+                    WHEN 'Failed' THEN 'Unsuccessful'
+                    ELSE status
+                  END,
+                  created_at
+                FROM _tmp_inspections_mig
+                """
+            )
+            conn.execute('DROP TABLE _tmp_inspections_mig')
+
+        if needs_ren_mig:
+            conn.execute('DROP TABLE IF EXISTS _tmp_renewals_mig')
+            conn.execute('CREATE TABLE _tmp_renewals_mig AS SELECT * FROM renewal_applications')
+            conn.execute('DROP TABLE renewal_applications')
+            conn.execute(
+                """
+                CREATE TABLE renewal_applications (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT,
+                  application_id TEXT NOT NULL UNIQUE REFERENCES applications(id) ON DELETE CASCADE,
+                  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                  previous_noc_id INTEGER NOT NULL REFERENCES noc_records(id),
+                  new_noc_id INTEGER REFERENCES noc_records(id),
+                  status TEXT NOT NULL CHECK(status IN (
+                    'Submitted',
+                    'Under Document Verification',
+                    'Document Corrections Required',
+                    'Documents Verified',
+                    'Physical Verification Pending',
+                    'Physical Appointment Booked',
+                    'First Inspection Report Submitted',
+                    'First Inspection Corrections Required',
+                    'Equipment Installation Pending',
+                    'Readiness & Training Verification Pending',
+                    'Second Inspection Pending',
+                    'Second Appointment Booked',
+                    'Second Inspection Unsuccessful',
+                    'Second Inspection Corrections Required',
+                    'Physical Inspection Completed',
+                    'Physical Inspection Unsuccessful',
+                    'Final Inspection Report Submitted',
+                    'Final Inspection Approved',
+                    'Final Inspection Rejected',
+                    'Pending Final Headquarters Approval',
+                    'NOC Approved',
+                    'NOC Issued',
+                    'NOC Issuance Rejected',
+                    'Under Review',
+                    'Inspection Scheduled',
+                    'Approved',
+                    'Rejected'
+                  )),
+                  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO renewal_applications (id, application_id, customer_id, previous_noc_id, new_noc_id, status, created_at)
+                SELECT id, application_id, customer_id, previous_noc_id, new_noc_id,
+                  CASE status
+                    WHEN 'Under Review' THEN 'Under Document Verification'
+                    WHEN 'Inspection Scheduled' THEN 'Physical Appointment Booked'
+                    WHEN 'Approved' THEN 'NOC Issued'
+                    ELSE status
+                  END,
+                  created_at
+                FROM _tmp_renewals_mig
+                """
+            )
+            conn.execute('DROP TABLE _tmp_renewals_mig')
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.execute('PRAGMA foreign_keys = ON;')
+
+            
