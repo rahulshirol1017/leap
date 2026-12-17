@@ -141,3 +141,123 @@ def run_compliance_sweep(actor_user_id: int | None = None) -> dict[str, int]:
             WHERE f.status IN ('Scheduled', 'Pending')
             """
         ).fetchall()
+
+        for fu in follow_ups:
+            days_until_due = _days_between(today, fu['due_date'])
+            if days_until_due <= 7 and fu['status'] == 'Scheduled':
+                conn.execute("UPDATE follow_ups SET status = 'Pending' WHERE id = ?", (fu['id'],))
+                if fu['officer_user_id']:
+                    create_notification(
+                        conn,
+                        fu['officer_user_id'],
+                        fu['customer_id'],
+                        'Six-Month Follow-Up Due',
+                        f"Mandatory six-month follow-up for {fu['customer_id']} is due on {fu['due_date']}.",
+                        'follow_up',
+                        'in_app',
+                    )
+            if days_until_due < 0 and fu['escalated'] == 0:
+                conn.execute("UPDATE follow_ups SET status = 'Overdue', escalated = 1 WHERE id = ?", (fu['id'],))
+                notify_all_admins(
+                    conn,
+                    fu['customer_id'],
+                    'Overdue Six-Month Follow-Up Escalated',
+                    f"Follow-up #{fu['id']} for customer {fu['customer_id']} was due {fu['due_date']} and has been escalated.",
+                    'follow_up',
+                )
+                if fu['officer_user_id']:
+                    create_notification(
+                        conn,
+                        fu['officer_user_id'],
+                        fu['customer_id'],
+                        'Overdue Follow-Up Reminder',
+                        f"Follow-up #{fu['id']} for customer {fu['customer_id']} is OVERDUE (due {fu['due_date']}). Submit report immediately.",
+                        'follow_up',
+                        'sms',
+                    )
+                log_audit(
+                    conn,
+                    actor_user_id,
+                    'system',
+                    'FOLLOW_UP_ESCALATED',
+                    'follow_up',
+                    str(fu['id']),
+                    fu['customer_id'],
+                    f"Follow-up overdue since {fu['due_date']}",
+                )
+                summary['overdueFollowUpsEscalated'] += 1
+        ## 3
+        eq_rows = conn.execute(
+            """
+            SELECT e.*, c.user_id as customer_user_id
+            FROM equipment e
+            JOIN customers c ON c.id = e.customer_id
+            WHERE e.status IN ('Active', 'Functional')
+            """
+        ).fetchall()
+
+        for eq in eq_rows:
+            days_left = _days_between(today, eq['expiry_date'])
+            if days_left < 0:
+                conn.execute("UPDATE equipment SET status = 'Expired', condition = 'Expired' WHERE id = ?", (eq['id'],))
+                create_notification(
+                    conn,
+                    eq['customer_user_id'],
+                    eq['customer_id'],
+                    'Fire Equipment Expired',
+                    f"Equipment {eq['name']} ({eq['id']}) expired on {eq['expiry_date']}. Replacement is required.",
+                    'equipment',
+                    'email',
+                )
+                summary['expiringEquipmentAlerts'] += 1
+            elif days_left <= 30:
+                title = 'Equipment Expiry Approaching'
+                exists = conn.execute(
+                    'SELECT 1 FROM notifications WHERE user_id = ? AND title = ? AND message LIKE ? LIMIT 1',
+                    (eq['customer_user_id'], title, f"%{eq['id']}%"),
+                ).fetchone()
+                if not exists:
+                    create_notification(
+                        conn,
+                        eq['customer_user_id'],
+                        eq['customer_id'],
+                        title,
+                        f"Equipment {eq['name']} ({eq['id']}) expires on {eq['expiry_date']} ({days_left} days left).",
+                        'equipment',
+                        'in_app',
+                    )
+                    summary['expiringEquipmentAlerts'] += 1
+        ### 4
+        cases = conn.execute(
+            """
+            SELECT ec.*, o.user_id as officer_user_id
+            FROM enforcement_cases ec
+            LEFT JOIN officers o ON o.id = ec.officer_id
+            WHERE ec.status IN ('Open', 'Under Investigation') AND ec.escalated = 0
+            """
+        ).fetchall()
+
+        for ec in cases:
+            if _days_between(today, ec['investigation_deadline']) < 0:
+                conn.execute('UPDATE enforcement_cases SET escalated = 1 WHERE id = ?', (ec['id'],))
+                notify_all_admins(
+                    conn,
+                    ec['customer_id'],
+                    'Overdue Investigation Deadline Escalated',
+                    f"Enforcement Case {ec['id']} passed investigation deadline {ec['investigation_deadline']}.",
+                    'enforcement',
+                )
+                if ec['officer_user_id']:
+                    create_notification(
+                        conn,
+                        ec['officer_user_id'],
+                        ec['customer_id'],
+                        'Investigation Deadline Overdue',
+                        f"Case {ec['id']} investigation deadline ({ec['investigation_deadline']}) has passed. Submit report immediately.",
+                        'enforcement',
+                        'in_app',
+                    )
+                summary['overdueInvestigationsEscalated'] += 1
+
+    return summary
+
