@@ -674,3 +674,74 @@ def init_database() -> None:
         conn.commit()
     finally:
         conn.close()
+
+ef _migrate_workflow_schema(conn: sqlite3.Connection) -> None:
+    app_ddl_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='applications'").fetchone()
+    app_ddl = app_ddl_row['sql'] if app_ddl_row else ''
+    app_cols = {r[1] for r in conn.execute('PRAGMA table_info(applications)').fetchall()}
+    needs_app_mig = (
+        'First Inspection Report Submitted' not in app_ddl
+        or 'equipment_readiness_confirmed' not in app_cols
+    )
+
+    appt_cols = {r[1] for r in conn.execute('PRAGMA table_info(appointments)').fetchall()}
+    needs_appt_mig = 'inspection_stage' not in appt_cols
+
+    insp_ddl_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='inspections'").fetchone()
+    insp_ddl = insp_ddl_row['sql'] if insp_ddl_row else ''
+    insp_cols = {r[1] for r in conn.execute('PRAGMA table_info(inspections)').fetchall()}
+    needs_insp_mig = ('Successful' not in insp_ddl) or ('inspection_stage' not in insp_cols)
+
+    ren_ddl_row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='renewal_applications'").fetchone()
+    ren_ddl = ren_ddl_row['sql'] if ren_ddl_row else ''
+    needs_ren_mig = 'First Inspection Report Submitted' not in ren_ddl
+
+    if not (needs_app_mig or needs_appt_mig or needs_insp_mig or needs_ren_mig):
+        return
+
+    conn.commit()
+    conn.execute('PRAGMA foreign_keys = OFF;')
+    try:
+        conn.execute('BEGIN')
+        if needs_appt_mig:
+            conn.execute('ALTER TABLE appointments ADD COLUMN inspection_stage INTEGER NOT NULL DEFAULT 1')
+
+        if needs_app_mig:
+            conn.execute('DROP TABLE IF EXISTS _tmp_applications_mig')
+            conn.execute('CREATE TABLE _tmp_applications_mig AS SELECT * FROM applications')
+            old_cols = {r[1] for r in conn.execute('PRAGMA table_info(_tmp_applications_mig)').fetchall()}
+            conn.execute('DROP TABLE applications')
+            conn.execute(
+                """
+                CREATE TABLE applications (
+                  id TEXT PRIMARY KEY,
+                  customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+                  establishment_id INTEGER NOT NULL REFERENCES establishments(id) ON DELETE CASCADE,
+                  type TEXT NOT NULL CHECK(type IN ('new', 'renewal')),
+                  status TEXT NOT NULL CHECK(status IN (
+                    'Draft',
+                    'Application Submitted',
+                    'Under Document Verification',
+                    'Document Corrections Required',
+                    'Documents Verified',
+                    'Physical Verification Pending',
+                    'Physical Appointment Booked',
+                    'First Inspection Report Submitted',
+                    'First Inspection Corrections Required',
+                    'Equipment Installation Pending',
+                    'Readiness & Training Verification Pending',
+                    'Second Inspection Pending',
+                    'Second Appointment Booked',
+                    'Second Inspection Unsuccessful',
+                    'Second Inspection Corrections Required',
+                    'Physical Inspection Completed',
+                    'Physical Inspection Unsuccessful',
+                    'Final Inspection Report Submitted',
+                    'Final Inspection Approved',
+                    'Final Inspection Rejected',
+                    'Pending Final Headquarters Approval',
+                    'NOC Approved',
+                    'NOC Issued',
+                    'NOC Issuance Rejected',
+                    'Rejected'
+                  )),
