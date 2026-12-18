@@ -1,0 +1,17 @@
+<div class="gov-subcard rec-row-item">
+  <div class="grid">
+    <label>Equipment Name<input type="text" name="rec_name" value="{{ row.name or 'Fire Extinguisher' }}" required></label>
+    <label>Category
+      <select name="rec_cat">
+        {% for c in equipment_categories %}
+          <option value="{{ c }}" {{ 'selected' if row.cat == c else '' }}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Qty<input type="number" name="rec_qty" min="1" value="{{ row.qty or 1 }}" required></label>
+    <label>Location<input type="text" name="rec_loc" value="{{ row.loc or 'Main Entrance' }}" required></label>
+    <div style="display:flex;align-items:end;">
+      <button type="button" class="outline secondary" onclick="if (document.querySelectorAll('.rec-row-item').length > 1) this.closest('.rec-row-item').remove();">Remove</button>
+    </div>
+  </div>
+</div>
