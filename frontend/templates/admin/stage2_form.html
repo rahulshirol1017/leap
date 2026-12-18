@@ -1,0 +1,72 @@
+{% set fin_rep = stage2_insp.finalReport %}
+{% set min_pct = (rules_cfg.get('training_min_percentage') or 40) | int %}
+<article>
+  <header>
+    <strong>Stage 2 Trial &mdash; <span class="gov-mono">#{{ stage2_insp.id }}</span> ({{ stage2_insp.establishment_name }})</strong>
+    <button type="button" class="secondary outline" hx-get="/admin/section/inspections?subtab=stage2" hx-target="#admin-main">&larr; Back</button>
+  </header>
+  <form hx-post="/admin/inspections/{{ stage2_insp.id }}/stage2" hx-target="#admin-main" hx-encoding="multipart/form-data">
+    <div class="gov-subcard">
+      <strong>Equipment Installation Verification (Investigating Officer)</strong>
+      {% for rec in stage2_insp.recommendations %}
+        <div class="gov-subcard gov-mt-sm">
+          <div class="gov-row"><strong>{{ rec.equipment_name }} &times; Req {{ rec.required_quantity }}</strong><span class="gov-muted">{{ rec.installation_location }}</span></div>
+          <div class="gov-inline-form gov-mt-sm">
+            <label>Installed Qty<input type="number" name="ver_qty_{{ rec.id }}" min="0" value="{{ rec.installed_quantity if rec.installed_quantity else rec.required_quantity }}" style="width:70px;" required></label>
+            <label><input type="checkbox" name="ver_inst_{{ rec.id }}" value="1" checked> Installed</label>
+            <label><input type="checkbox" name="ver_acc_{{ rec.id }}" value="1" checked> Accessible</label>
+            <label><input type="checkbox" name="ver_loc_{{ rec.id }}" value="1" checked> Correct Location</label>
+            <select name="ver_cond_{{ rec.id }}">{% for cond in ['Working', 'Faulty', 'Missing'] %}<option value="{{ cond }}" {{ 'selected' if rec.officer_condition == cond else '' }}>{{ cond }}</option>{% endfor %}</select>
+            <input type="text" name="ver_note_{{ rec.id }}" value="{{ rec.officer_verification_notes or '' }}" placeholder="Notes" style="flex:1;">
+          </div>
+        </div>
+      {% endfor %}
+
+      <details class="gov-mt-sm">
+        <summary style="font-size:0.82rem;font-weight:600;cursor:pointer;">+ Add Additional Installed Equipment Found On-Site</summary>
+        <div id="s2-extra-eq" class="gov-mt-sm">
+          <div class="gov-subcard s2-eq-row">
+            <div class="grid">
+              <label>Equipment Name<input type="text" name="new_eq_name" placeholder="Optional additional item"></label>
+              <label>Category<select name="new_eq_cat">{% for c in equipment_categories %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></label>
+              <label>Installed Qty<input type="number" name="new_eq_qty" min="1" value="1"></label>
+            </div>
+            <div class="grid">
+              <label>Location<input type="text" name="new_eq_loc" placeholder="e.g. Basement Pump Room"></label>
+              <label>Specifications<input type="text" name="new_eq_spec"></label>
+            </div>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <div class="grid gov-mt-sm">
+      <label>Trial Date<input type="date" name="trial_date" value="{{ fin_rep.trial_date if fin_rep else today_iso }}" required></label>
+      <label>Trial Time<input type="text" name="trial_time" value="{{ fin_rep.trial_time if fin_rep else '11:00 AM' }}" required></label>
+      <label>Participant Name<input type="text" name="customer_participant_name" value="{{ fin_rep.customer_participant_name if fin_rep else stage2_insp.customer_name }}" required></label>
+      <label>Result<select name="outcome"><option value="Successful">Successful</option><option value="Unsuccessful">Unsuccessful</option></select></label>
+    </div>
+    <div class="grid">
+      <label style="display:flex;align-items:center;gap:0.4rem;"><input type="checkbox" name="customer_understood_procedures" value="1" checked> Designated participant demonstrated fire safety procedures</label>
+      <label>Training Assessment Score (%) &mdash; Min {{ min_pct }}%<input type="number" name="training_percentage" min="0" max="100" step="0.5" value="{{ min_pct }}"></label>
+    </div>
+    <div class="grid">
+      <label>Equipment Verification Summary<textarea name="equipment_verification_summary" rows="2" required>{{ fin_rep.equipment_verification_summary if fin_rep else '' }}</textarea></label>
+      <label>Practical Trial Results<textarea name="practical_trial_results" rows="2" required>{{ fin_rep.practical_trial_results if fin_rep else '' }}</textarea></label>
+    </div>
+    <div class="grid">
+      <label>Training Verification Summary<textarea name="training_verification_summary" rows="2" required>{{ fin_rep.training_verification_summary if fin_rep else '' }}</textarea></label>
+      <label>Officer Observations<textarea name="officer_observations" rows="2" required>{{ fin_rep.officer_observations if fin_rep else '' }}</textarea></label>
+    </div>
+    <label>Final Recommendations<input type="text" name="final_recommendations" value="{{ fin_rep.final_recommendations if fin_rep else '' }}"></label>
+    <div class="grid">
+      <label>Trial Video (MP4/MOV/WEBM — Required)<input type="file" name="videos" accept=".mp4,.mov,.webm,.avi,.m4v" multiple></label>
+      <label>Photos (optional)<input type="file" name="photos" accept=".png,.jpg,.jpeg,.pdf" multiple></label>
+      <label>Confirm Password<input type="password" name="confirm_password" required></label>
+    </div>
+    <div class="gov-actions">
+      <button type="submit">Submit Final Report &amp; Video</button>
+      <button type="button" class="secondary outline" hx-get="/admin/section/inspections?subtab=stage2" hx-target="#admin-main">Cancel</button>
+    </div>
+  </form>
+</article>

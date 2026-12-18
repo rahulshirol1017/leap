@@ -1,0 +1,31 @@
+{% set f_rep = stage1_insp.firstReport %}
+<article>
+  <header>
+    <strong>1st Physical Verification &mdash; Floor Plan &amp; Equipment (<span class="gov-mono">{{ stage1_insp.application_id }}</span>)</strong>
+    <button type="button" class="secondary outline" hx-get="/admin/section/first-verification" hx-target="#admin-main">&larr; Back</button>
+  </header>
+  <form hx-post="/admin/inspections/{{ stage1_insp.id }}/stage1" hx-target="#admin-main">
+    <strong>Manual Floor Plan</strong>
+    <div class="grid gov-mt-sm">
+      <label>Length (ft)<input type="number" step="0.1" min="1" name="building_length_ft" value="{{ f_rep.building_length_ft if f_rep else 50 }}" required></label>
+      <label>Width (ft)<input type="number" step="0.1" min="1" name="building_width_ft" value="{{ f_rep.building_width_ft if f_rep else 40 }}" required></label>
+      <label>Height (ft)<input type="number" step="0.1" min="1" name="building_height_ft" value="{{ f_rep.building_height_ft if f_rep else 30 }}" required></label>
+      <label>Area (sq.ft)<input type="number" step="1" min="1" name="total_area_sqft" value="{{ f_rep.total_area_sqft if f_rep else 2000 }}" required></label>
+      <label>Floors<input type="number" min="1" name="floor_count" value="{{ f_rep.floor_count if f_rep else 1 }}" required></label>
+    </div>
+    <label>Floor Plan Details<textarea name="floor_details" rows="2" placeholder="Describe floor layout, rooms, and exits" required>{{ f_rep.floor_details if f_rep else '' }}</textarea></label>
+
+    <div class="gov-subcard gov-mt-sm">
+      <div class="gov-row">
+        <strong>Prescribe Safety Equipment</strong>
+        <button type="button" class="outline" hx-get="/admin/inspections/rec-row" hx-target="#s1-rec-rows" hx-swap="beforeend">+ Add Row</button>
+      </div>
+      <div id="s1-rec-rows" class="gov-mt-sm">{% for row in rec_rows[:1] %}{% include "admin/partials/rec_row.html" %}{% endfor %}</div>
+    </div>
+
+    <div class="gov-actions gov-mt-sm">
+      <button type="submit">Submit First Inspection</button>
+      <button type="button" class="secondary outline" hx-get="/admin/section/first-verification" hx-target="#admin-main">Cancel</button>
+    </div>
+  </form>
+</article>

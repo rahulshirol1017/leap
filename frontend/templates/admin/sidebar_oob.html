@@ -1,0 +1,19 @@
+<div class="gov-header" id="admin-header" hx-swap-oob="outerHTML:#admin-header">
+  <div class="gov-brand">
+    <div class="gov-emblem"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2c1.5 3.5 5.5 5.5 5.5 11.5a5.5 5.5 0 1 1-11 0c0-2.5 1.2-5 3-7.5 0 2 1 3 2.5 3 0-2.5 0-4.5 0-7z"/></svg></div>
+    <div>
+      <div class="gov-header-title">Fire NOC &mdash; {{ header_title }}</div>
+      <div class="gov-header-sub">{{ user.name }} ({{ 'HQ Admin' if is_admin else 'Officer ' ~ user.officerId }})</div>
+    </div>
+  </div>
+  <div class="gov-actions">
+    <span class="gov-header-badge">{{ 'Admin' if is_admin else 'Officer' }}</span>
+    <form method="post" action="/auth/admin/logout" style="margin:0;"><button type="submit" class="gov-signout-btn">Sign Out</button></form>
+  </div>
+</div>
+
+<div id="admin-sidebar-nav" hx-swap-oob="outerHTML:#admin-sidebar-nav">
+  {% for slug, label in nav_items %}
+    <button type="button" class="gov-sidebar-btn {{ 'active' if section == slug else '' }}" hx-get="/admin/section/{{ slug }}" hx-target="#admin-main">{{ label }}</button>
+  {% endfor %}
+</div>

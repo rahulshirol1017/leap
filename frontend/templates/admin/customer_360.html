@@ -1,0 +1,37 @@
+<article>
+  <header><strong>Verify Applications</strong></header>
+  {% set new_apps = apps | selectattr('type', 'equalto', 'new') | list %}
+  {% if not new_apps %}
+    <div class="gov-muted">No applications found.</div>
+  {% else %}
+    <table>
+      <thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Building Plan</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for a in new_apps %}
+          <tr>
+            <td class="gov-mono">{{ a.id }}</td>
+            <td><strong>{{ a.applicant_name }}</strong><br><small class="gov-muted">{{ a.customer_id }}</small></td>
+            <td>{{ a.contact_phone or a.customer_phone }}</td>
+            <td>
+              {% for d in a.docs %}
+                <button type="button" class="outline" hx-get="/media/admin/preview/doc/{{ d.id }}" hx-target="#modal-root">Preview</button>
+                <a href="/media/admin/raw/doc/{{ d.id }}" role="button" class="secondary outline" download="{{ d.file_name }}">Download</a>
+              {% else %}<span class="gov-muted">None</span>{% endfor %}
+            </td>
+            <td>{{ a.status | status_badge | safe }}</td>
+            <td class="gov-actions">
+              {% if is_admin and a.status in ('Application Submitted', 'Under Document Verification', 'Document Corrections Required') %}
+                <form hx-post="/admin/applications/{{ a.id }}/doc-decision" hx-target="#admin-main" style="margin:0;">
+                  <input type="hidden" name="action" value="verify_all">
+                  <button type="submit">Verify</button>
+                </form>
+              {% else %}
+                <span class="gov-muted">Verified</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</article>

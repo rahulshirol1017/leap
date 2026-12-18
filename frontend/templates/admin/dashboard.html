@@ -1,0 +1,33 @@
+{% set s = dash.stats %}
+<div class="gov-kpi-grid">
+  <div class="gov-kpi"><div class="gov-kpi-label">Customers</div><div class="gov-kpi-value">{{ s.totalCustomers }}</div></div>
+  <div class="gov-kpi"><div class="gov-kpi-label">Applications</div><div class="gov-kpi-value">{{ s.totalApplications }}</div></div>
+  <div class="gov-kpi"><div class="gov-kpi-label">Active NOCs</div><div class="gov-kpi-value">{{ s.activeNocs }}</div><div class="gov-kpi-sub">{{ s.expiringNocs }} expiring &middot; {{ s.expiredNocs }} expired</div></div>
+  <div class="gov-kpi"><div class="gov-kpi-label">Inspections</div><div class="gov-kpi-value">{{ s.upcomingInspections }}</div><div class="gov-kpi-sub">{{ s.pendingPhysicalVerifications }} pending</div></div>
+  <div class="gov-kpi"><div class="gov-kpi-label">Open Violations / Cases</div><div class="gov-kpi-value">{{ s.openEnforcementCases }}</div><div class="gov-kpi-sub">{{ s.pendingFollowUps }} follow-ups</div></div>
+</div>
+
+<div class="gov-two-col">
+  <article>
+    <header><strong>Applications by Status</strong></header>
+    {% for item in dash.appBreakdown %}
+      <div class="gov-list-row"><span>{{ item.status | status_badge | safe }}</span><strong>{{ item.count }}</strong></div>
+    {% else %}<div class="gov-muted">No applications.</div>{% endfor %}
+  </article>
+  <article>
+    <header><strong>NOCs by Status</strong></header>
+    {% for item in dash.nocBreakdown %}
+      <div class="gov-list-row"><span>{{ item.status | status_badge | safe }}</span><strong>{{ item.count }}</strong></div>
+    {% else %}<div class="gov-muted">No NOCs.</div>{% endfor %}
+  </article>
+</div>
+
+<article>
+  <header><strong>Alerts</strong>{% if notifications %}<button type="button" class="outline secondary" hx-post="/admin/notifications/read-all" hx-target="#admin-main">Mark Read</button>{% endif %}</header>
+  {% for n in notifications[:8] %}
+    <div class="gov-notif-item {{ 'gov-notif-unread' if not n.is_read else '' }}">
+      <div class="gov-row"><strong>{{ n.title }}</strong><small class="gov-muted">{{ n.created_at }}</small></div>
+      <div class="gov-muted">{{ n.message }}</div>
+    </div>
+  {% else %}<div class="gov-muted">No alerts.</div>{% endfor %}
+</article>

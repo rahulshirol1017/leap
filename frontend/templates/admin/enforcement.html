@@ -1,0 +1,21 @@
+<div class="gov-two-col">
+  <article>
+    <header><strong>Enforcement Cases</strong>{% if is_admin %}<button type="button" class="outline" hx-get="/admin/section/registers" hx-target="#admin-main">Expiry Notices</button>{% endif %}</header>
+    {% for ec in enf.cases %}
+      <div class="gov-subcard">
+        <div class="gov-row"><strong>#{{ ec.id }} &middot; {{ ec.customer_name }}</strong>{{ ec.status | status_badge | safe }}</div>
+        <div class="gov-muted">{{ ec.violation_details }} &middot; Deadline: {{ ec.investigation_deadline }}</div>
+      </div>
+    {% else %}<div class="gov-muted">No enforcement cases.</div>{% endfor %}
+  </article>
+
+  <article>
+    <header><strong>Penalties</strong></header>
+    {% for p in enf.penalties %}
+      <div class="gov-list-row">
+        <div><strong>&#8377;{{ p.amount }}</strong> &middot; {{ p.customer_name }} ({{ p.customer_id }})<br><span class="gov-muted">{{ p.reason }}</span></div>
+        <div class="gov-actions">{{ p.status | status_badge | safe }}{% if p.status == 'Assessed' %}<button type="button" hx-post="/admin/penalties/{{ p.id }}/pay" hx-target="#admin-main">Mark Paid</button>{% endif %}</div>
+      </div>
+    {% else %}<div class="gov-muted">No penalties assessed.</div>{% endfor %}
+  </article>
+</div>

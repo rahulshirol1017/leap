@@ -1,0 +1,66 @@
+<article>
+  <header><strong>Final Submissions</strong></header>
+  {% if not pending_hq %}
+    <div class="gov-muted">No applications pending final submission.</div>
+  {% else %}
+    {% for a in pending_hq %}
+      {% set ts = a.two_stage %}{% set f_rep = ts.get('firstReport') %}{% set fin_rep = ts.get('finalReport') %}
+      <details class="gov-subcard">
+        <summary style="cursor:pointer;">
+          <span class="gov-mono">{{ a.id }}</span> &middot; <strong>{{ a.applicant_name }}</strong> ({{ a.contact_phone or a.customer_phone }}) &mdash; {{ a.status | status_badge | safe }}
+        </summary>
+        <div class="gov-two-col gov-mt-sm">
+          <div class="gov-subcard">
+            <strong>Customer Data</strong>
+            <div class="gov-muted">Name: {{ a.applicant_name }} ({{ a.customer_id }})</div>
+            <div class="gov-muted">Mobile: {{ a.contact_phone or a.customer_phone }}</div>
+            {% for ap in ts.get('appointments', []) %}
+              <div class="gov-muted">Stage {{ ap.inspection_stage }} Date: {{ ap.slot_date }} ({{ ap.status }})</div>
+            {% endfor %}
+            {% for d in hq_docs_map.get(a.id, []) %}
+              <div class="gov-actions gov-mt-sm">
+                <button type="button" class="outline" hx-get="/media/admin/preview/doc/{{ d.id }}" hx-target="#modal-root">Preview Building Plan</button>
+              </div>
+            {% endfor %}
+          </div>
+
+          <div class="gov-subcard">
+            <strong>Inspection Officer Data</strong>
+            {% if f_rep %}
+              <div class="gov-muted">Officer: {{ f_rep.officer_name }}</div>
+              <div class="gov-muted">Floor Plan: {{ f_rep.building_length_ft }}&times;{{ f_rep.building_width_ft }}&times;{{ f_rep.building_height_ft }} ft ({{ f_rep.total_area_sqft }} sq.ft, {{ f_rep.floor_count }} floors) &mdash; {{ f_rep.floor_details }}</div>
+            {% endif %}
+            {% if ts.get('recommendations') %}
+              <div class="gov-muted">Prescribed Equipment: {% for r in ts.get('recommendations', []) %}{{ r.equipment_name }} &times; {{ r.required_quantity }} ({{ r.installation_location }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+            {% endif %}
+            {% if fin_rep %}
+              <div class="gov-muted">Second Inspection: Done &amp; Verified ({{ fin_rep.trial_date }})</div>
+            {% endif %}
+          </div>
+        </div>
+
+        <form hx-post="/admin/applications/{{ a.id }}/hq-noc-decision" hx-target="#admin-main" class="gov-mt-sm">
+          <input type="hidden" name="decision" value="approve">
+          <div class="grid">
+            <label>Expiration of NOC (Seconds, under 1 min for demo)<input type="number" name="expiry_seconds" min="1" max="59" value="30" required></label>
+            <div style="display:flex;align-items:end;"><button type="submit">Verify Final and Issue NOC</button></div>
+          </div>
+        </form>
+      </details>
+    {% endfor %}
+  {% endif %}
+</article>
+
+{% if decided_hq %}
+  <article>
+    <header><strong>Issued NOCs</strong></header>
+    <table>
+      <thead><tr><th>ID</th><th>Applicant</th><th>Status</th><th>Date</th></tr></thead>
+      <tbody>
+        {% for da in decided_hq[:15] %}
+          <tr><td class="gov-mono">{{ da.id }}</td><td>{{ da.applicant_name }}</td><td>{{ da.status | status_badge | safe }}</td><td class="gov-mono">{{ da.hq_reviewed_at or '—' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </article>
+{% endif %}

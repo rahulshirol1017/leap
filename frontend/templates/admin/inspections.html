@@ -1,0 +1,128 @@
+{% from "partials/macros.html" import officer_assign %}
+{% set stage_num = 2 if section == 'second-verification' else 1 %}
+
+{% if is_admin %}
+  {% set stage_appts = appointments | selectattr('inspection_stage', 'equalto', stage_num) | list %}
+  <article>
+    <header><strong>{{ '2nd Physical Verification' if stage_num == 2 else '1st Physical Verification' }}</strong></header>
+    {% if not stage_appts %}
+      <div class="gov-muted">No {{ '2nd' if stage_num == 2 else '1st' }} physical verification requests yet.</div>
+    {% else %}
+      <table>
+        <thead><tr><th>Application</th><th>Customer</th><th>Date</th><th>Officer</th><th>Status</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for ap in stage_appts %}
+            <tr>
+              <td class="gov-mono">{{ ap.application_id }}</td>
+              <td><strong>{{ ap.customer_name }}</strong><br><small class="gov-muted">{{ ap.customer_phone }}</small></td>
+              <td>{{ ap.slot_date }}</td>
+              <td>{{ ap.officer_name or 'Unassigned' }}</td>
+              <td>{{ ap.status | status_badge | safe }}</td>
+              <td>
+                {% if officers and not ap.officer_name %}
+                  {{ officer_assign(ap.application_id, ap.customer_id, officers, ap.slot_date or default_assign_date, stage_num, section, 'appts', 'Assign Officer') }}
+                {% else %}
+                  <span class="gov-muted">{{ ap.officer_name }}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </article>
+
+  {% if stage_num == 1 %}
+    {% set done_s1 = s1_inspections | selectattr('firstReport') | list %}
+    {% if done_s1 %}
+      <article>
+        <header><strong>1st Physical Verification &mdash; Floor Plans &amp; Prescribed Equipment</strong></header>
+        {% for i in done_s1 %}
+          {% set f_rep = i.firstReport %}
+          <div class="gov-subcard">
+            <div class="gov-row"><strong>{{ i.customer_name }} (<span class="gov-mono">{{ i.application_id }}</span>)</strong>{{ i.status | status_badge | safe }}</div>
+            <div class="gov-muted">Floor Plan: {{ f_rep.building_length_ft }}&times;{{ f_rep.building_width_ft }}&times;{{ f_rep.building_height_ft }} ft &middot; {{ f_rep.total_area_sqft }} sq.ft &middot; {{ f_rep.floor_count }} floors ({{ f_rep.floor_details }})</div>
+            {% if i.recommendations %}
+              <div class="gov-muted">Equipment: {% for r in i.recommendations %}{{ r.equipment_name }} &times; {{ r.required_quantity }} ({{ r.installation_location }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </article>
+    {% endif %}
+  {% else %}
+    {% set done_s2 = s2_inspections | selectattr('status', 'equalto', 'Successful') | list %}
+    {% if done_s2 %}
+      <article>
+        <header><strong>2nd Physical Verification &mdash; Completed</strong></header>
+        {% for i in done_s2 %}
+          <div class="gov-subcard">
+            <div class="gov-row"><strong>{{ i.customer_name }} (<span class="gov-mono">{{ i.application_id }}</span>)</strong>{{ i.status | status_badge | safe }}</div>
+            <div class="gov-muted">Officer: {{ i.officer_name }} &middot; Verified on {{ i.finalReport.trial_date if i.finalReport else i.scheduled_date }}</div>
+          </div>
+        {% endfor %}
+      </article>
+    {% endif %}
+  {% endif %}
+
+{% else %}
+  {% if stage_num == 1 %}
+    <article>
+      <header><strong>1st Physical Verification (Assigned)</strong></header>
+      {% if not s1_inspections %}
+        <div class="gov-muted">No 1st Physical Verifications assigned.</div>
+      {% else %}
+        {% for i in s1_inspections %}
+          {% set f_rep = i.firstReport %}
+          <div class="gov-subcard">
+            <div class="gov-row">
+              <div><strong>{{ i.customer_name }}</strong> (<span class="gov-mono">{{ i.application_id }}</span>)<br><small class="gov-muted">Mobile: {{ i.contact_phone or i.customer_phone }} &middot; Date: {{ i.scheduled_date }}</small></div>
+              <div class="gov-actions">
+                {{ i.status | status_badge | safe }}
+                {% if not f_rep %}
+                  <button type="button" hx-get="/admin/inspections/{{ i.id }}/stage1-form" hx-target="#admin-main">Add Floor Plan &amp; Equipment</button>
+                {% endif %}
+              </div>
+            </div>
+            {% if app_docs_map.get(i.id) %}
+              <div class="gov-actions gov-mt-sm">
+                {% for d in app_docs_map.get(i.id, []) %}
+                  <button type="button" class="outline" hx-get="/media/admin/preview/doc/{{ d.id }}" hx-target="#modal-root">Preview Building Plan</button>
+                {% endfor %}
+              </div>
+            {% endif %}
+            {% if f_rep %}
+              <div class="gov-muted gov-mt-sm">Floor Plan: {{ f_rep.building_length_ft }}&times;{{ f_rep.building_width_ft }}&times;{{ f_rep.building_height_ft }} ft &middot; {{ f_rep.total_area_sqft }} sq.ft &middot; {{ f_rep.floor_count }} floors ({{ f_rep.floor_details }})</div>
+              {% if i.recommendations %}
+                <div class="gov-muted">Prescribed: {% for r in i.recommendations %}{{ r.equipment_name }} &times; {{ r.required_quantity }} ({{ r.installation_location }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+              {% endif %}
+            {% endif %}
+          </div>
+        {% endfor %}
+      {% endif %}
+    </article>
+  {% else %}
+    <article>
+      <header><strong>2nd Physical Verification (Assigned)</strong></header>
+      {% if not s2_inspections %}
+        <div class="gov-muted">No 2nd Physical Verifications assigned yet.</div>
+      {% else %}
+        {% for i in s2_inspections %}
+          <div class="gov-subcard">
+            <div class="gov-row">
+              <div><strong>{{ i.customer_name }}</strong> (<span class="gov-mono">{{ i.application_id }}</span>)<br><small class="gov-muted">Mobile: {{ i.contact_phone or i.customer_phone }} &middot; Date: {{ i.scheduled_date }}</small></div>
+              <div class="gov-actions">
+                {{ i.status | status_badge | safe }}
+                {% if i.status != 'Successful' %}
+                  <button type="button" hx-post="/admin/inspections/{{ i.id }}/stage2-verify" hx-target="#admin-main">Verify &amp; Complete Second Inspection</button>
+                {% endif %}
+              </div>
+            </div>
+            {% if i.recommendations %}
+              <div class="gov-muted gov-mt-sm">Equipment to Verify: {% for r in i.recommendations %}{{ r.equipment_name }} &times; {{ r.required_quantity }} ({{ r.installation_location }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      {% endif %}
+    </article>
+  {% endif %}
+{% endif %}
