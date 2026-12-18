@@ -1,0 +1,23 @@
+<article>
+  <header><strong>Customers</strong></header>
+  {% if not customers %}
+    <div class="gov-muted">No customers registered.</div>
+  {% else %}
+    <table>
+      <thead><tr><th>ID</th><th>Applicant / Building</th><th>Contact</th><th>NOC</th><th>Status</th><th>Officer</th><th></th></tr></thead>
+      <tbody>
+        {% for c in customers %}
+          <tr>
+            <td class="gov-mono">{{ c.id }}</td>
+            <td><strong>{{ c.full_name }}</strong><br><span class="gov-muted">{{ c.establishment_name or '—' }}</span></td>
+            <td>{{ c.email }}<br><span class="gov-muted">{{ c.phone or '—' }}</span></td>
+            <td class="gov-mono">{{ c.current_noc_number or '—' }}</td>
+            <td>{{ (c.latest_application_status or 'Registered') | status_badge | safe }}</td>
+            <td>{{ c.assigned_officer_name or '—' }}</td>
+            <td><button type="button" class="outline" hx-get="/admin/customer-360/{{ c.id }}" hx-target="#admin-main">Open</button></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</article>
