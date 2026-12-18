@@ -1,10 +1,10 @@
 from datetime import datetime
 from backend.auth import create_notification, log_audit, notify_all_admins
-from backend.db import db_transaction, generate_enforcement_case_id, get_rule, iso_date_offset
+from backend.db import db_transaction, generate_enforcement_case_id, get_rule, iso_date_offset, utc_now_sql
 
 
 def _days_between(from_iso: str, to_iso: str) -> int:
-    return (datetime.strptime(to_iso, '%Y-%m-%d').date() - datetime.strptime(from_iso, '%Y-%m-%d').date()).days
+    return (datetime.strptime(to_iso[:10], '%Y-%m-%d').date() - datetime.strptime(from_iso[:10], '%Y-%m-%d').date()).days
 
 
 def run_compliance_sweep(actor_user_id: int | None = None) -> dict[str, int]:
@@ -18,7 +18,13 @@ def run_compliance_sweep(actor_user_id: int | None = None) -> dict[str, int]:
         inv_days = int(get_rule(conn, 'investigation_deadline_days', 14))
         max_thresh = max([int(x) for x in thresholds] + [30]) if thresholds else 30
 
+        now_sql = utc_now_sql()
         for noc in conn.execute("SELECT n.*, c.user_id as customer_user_id, c.full_name FROM noc_records n JOIN customers c ON c.id=n.customer_id WHERE n.status IN ('Active','Expiring Soon')").fetchall():
+            exp_at = noc['expires_at'] if 'expires_at' in noc.keys() else ''
+            if exp_at and now_sql >= exp_at:
+                conn.execute("UPDATE noc_records SET status='Expired' WHERE id=?", (noc['id'],))
+                summary['expiredNocsProcessed'] += 1
+                continue
             days_left = _days_between(today, noc['expiry_date'])
             if 0 <= days_left <= max_thresh and noc['status'] == 'Active':
                 conn.execute("UPDATE noc_records SET status='Expiring Soon' WHERE id=?", (noc['id'],))
