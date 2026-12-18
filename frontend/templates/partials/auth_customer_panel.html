@@ -1,0 +1,36 @@
+<div id="cust-auth-panel">
+  <div class="gov-nav">
+    {% for m, lbl in [('login','Sign In'), ('register','Register'), ('reset','Reset Password')] %}
+      <button type="button" class="{{ 'active' if mode == m else '' }}" hx-get="/auth/customer/mode/{{ m }}" hx-target="#cust-auth-panel" hx-swap="outerHTML">{{ lbl }}</button>
+    {% endfor %}
+  </div>
+  <article>
+    {% if error %}<div class="gov-alert gov-alert-error">{{ error }}</div>{% endif %}
+    {% if success %}<div class="gov-alert gov-alert-success">{{ success }}</div>{% endif %}
+    {% if mode == 'login' %}
+      <form hx-post="/auth/customer/login" hx-target="#cust-auth-panel" hx-swap="outerHTML" method="post" action="/auth/customer/login">
+        <label>Email<input type="email" name="email" required></label>
+        <label>Password<input type="password" name="password" required></label>
+        <button type="submit">Sign In</button>
+      </form>
+    {% elif mode == 'register' %}
+      <form hx-post="/auth/customer/register" hx-target="#cust-auth-panel" hx-swap="outerHTML">
+        <label>Full Name<input type="text" name="name" required></label>
+        <div class="grid"><label>Email<input type="email" name="email" required></label><label>Phone<input type="text" name="phone" required></label></div>
+        <label>Address<input type="text" name="address" required></label>
+        <label>Password (min 6 chars)<input type="password" name="password" required></label>
+        <button type="submit">Create Account</button>
+      </form>
+    {% else %}
+      <form hx-post="/auth/customer/reset-request" hx-target="#cust-auth-panel" hx-swap="outerHTML">
+        <label>Email<input type="email" name="email" required></label>
+        <button type="submit" class="secondary">Send Recovery Code</button>
+      </form><hr>
+      <form hx-post="/auth/customer/reset-complete" hx-target="#cust-auth-panel" hx-swap="outerHTML">
+        <label>Email<input type="email" name="email" required></label>
+        <div class="grid"><label>Code<input type="text" name="code" required></label><label>New Password<input type="password" name="new_password" required></label></div>
+        <button type="submit">Update Password</button>
+      </form>
+    {% endif %}
+  </article>
+</div>

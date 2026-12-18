@@ -1,0 +1,20 @@
+{% if preview_error %}
+  <div class="gov-alert gov-alert-warn">{{ preview_error }}</div>
+{% elif ftype == 'PDF' %}
+  <div class="gov-pdf-box">
+    <iframe src="{{ raw_url }}?inline=1#view=FitH" title="{{ meta.file_name }}" class="gov-pdf-frame"></iframe>
+    <p class="gov-help" style="margin:0.35rem 0 0 0;"><small>{{ meta.file_name }} ({{ fsize }}) &middot; <a href="{{ raw_url }}?inline=1" target="_blank" rel="noopener">Open in New Tab</a></small></p>
+  </div>
+{% elif ftype in ('PNG', 'JPEG') %}
+  <figure style="margin:0.4rem 0 0 0;">
+    <img src="{{ raw_url }}?inline=1" alt="{{ meta.file_name }}" class="gov-img-preview">
+    <figcaption><small>{{ meta.file_name }} ({{ img_dims }})</small></figcaption>
+  </figure>
+{% elif ftype in ('MP4', 'MOV', 'WEBM', 'AVI') %}
+  <video controls preload="metadata" class="gov-video-preview">
+    <source src="{{ raw_url }}?inline=1" type="{{ video_mime }}">
+    Your browser cannot play this video codec directly. Use the Download button to play locally.
+  </video>
+{% else %}
+  <div class="gov-alert gov-alert-info">Preview not available for this file type. Use Download to inspect.</div>
+{% endif %}

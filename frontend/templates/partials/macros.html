@@ -1,0 +1,30 @@
+{% macro doc_card(doc, kind, item_id, portal='admin', inline_open=false, show_note=true, status_over='', cat_over='') %}
+<div class="gov-subcard">
+  <div class="gov-row">
+    <div>
+      <div class="gov-actions"><span class="gov-type-chip">{{ doc | file_type }}</span><strong>{{ doc.file_name or doc.evidence_file_name }}</strong>{{ (doc.status or 'Uploaded') | status_badge(status_over or (doc.status | doc_status_label)) | safe }}</div>
+      <div class="gov-muted">{{ cat_over or doc.category or 'Document' }} &middot; {{ (doc.file_size or doc.evidence_file_size or 0) | file_size }} &middot; <span class="gov-mono">{{ doc.uploaded_at or doc.submitted_at or '—' }}</span></div>
+      {% if show_note and (doc.reviewer_note or doc.caption or doc.verifier_remarks) %}
+        <div class="gov-alert gov-note {{ 'gov-alert-error' if doc.status == 'Deficient' else 'gov-alert-info' }}"><strong>Note:</strong> {{ doc.reviewer_note or doc.caption or doc.verifier_remarks }}</div>
+      {% endif %}
+    </div>
+    <div class="gov-actions">
+      <button type="button" class="outline" hx-get="/media/{{ portal }}/preview/{{ kind }}/{{ item_id }}" hx-target="#modal-root" hx-swap="innerHTML">Preview</button>
+      <a href="/media/{{ portal }}/raw/{{ kind }}/{{ item_id }}" role="button" class="secondary outline" download="{{ doc.file_name or doc.evidence_file_name }}">Download</a>
+    </div>
+  </div>
+  {% if inline_open %}<div class="gov-mt-sm" hx-get="/media/{{ portal }}/inline/{{ kind }}/{{ item_id }}" hx-trigger="load" hx-swap="innerHTML"><small aria-busy="true">Loading preview...</small></div>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro officer_assign(app_id, customer_id, officers, visit_date, stage=0, return_to='applications', subtab='', btn_label='Assign Officer') %}
+<form hx-post="/admin/applications/{{ app_id }}/assign-officer" hx-target="#admin-main" class="gov-inline-form">
+  <input type="hidden" name="customer_id" value="{{ customer_id }}">
+  {% if stage %}<input type="hidden" name="inspection_stage" value="{{ stage }}">{% endif %}
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  {% if subtab %}<input type="hidden" name="subtab" value="{{ subtab }}">{% endif %}
+  <select name="officer_id">{% for o in officers %}<option value="{{ o.id }}">{{ o.id }} — {{ o.name }} ({{ o.zone }})</option>{% endfor %}</select>
+  <input type="date" name="visit_date" value="{{ visit_date }}">
+  <button type="submit" class="outline">{{ btn_label }}</button>
+</form>
+{% endmacro %}

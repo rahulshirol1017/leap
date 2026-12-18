@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title | default('Fire NOC Portal') }}</title>
+  <link rel="stylesheet" href="/static/vendor/pico.min.css">
+  <link rel="stylesheet" href="/static/css/gov.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+</head>
+<body>
+  <main class="container">
+    <div id="flash-area">
+      {% if flash_banner %}<div class="gov-alert gov-alert-success" role="status">{{ flash_banner }}</div>{% endif %}
+      {% if flash_error %}<div class="gov-alert gov-alert-error" role="alert">{{ flash_error }}</div>{% endif %}
+    </div>
+    {% block content %}{% endblock %}
+  </main>
+  <div id="modal-root"></div>
+  <script>
+    function closePreviewModal() { const r = document.getElementById('modal-root'); if (r) r.innerHTML = ''; }
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closePreviewModal(); });
+  </script>
+</body>
+</html>

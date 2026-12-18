@@ -1,0 +1,29 @@
+<div class="gov-cert-frame">
+  <div style="text-align:center; padding-bottom:0.75rem; border-bottom:1px solid #CBD5E1;">
+    <div style="font-size:0.72rem; font-weight:700; letter-spacing:0.08em; color:#1B4F72;">GOVERNMENT FIRE SAFETY COMPLIANCE AUTHORITY</div>
+    <h4 style="margin:0.25rem 0;">FIRE SAFETY NO OBJECTION CERTIFICATE</h4>
+    <div class="gov-mono" style="font-size:0.82rem;">Certificate No: {{ noc.noc_number }} &middot; Customer ID: {{ noc.customer_id }}</div>
+  </div>
+
+  <div class="grid" style="margin-top:0.85rem;">
+    <div><small>Certificate Holder</small><br><strong>{{ noc.customer_name }}</strong></div>
+    <div><small>Application Reference</small><br><span class="gov-mono">{{ noc.application_id }}</span></div>
+  </div>
+  <div class="grid" style="margin-top:0.5rem;">
+    <div><small>Establishment</small><br><strong>{{ noc.establishment_name or '—' }}</strong></div>
+    <div><small>Building Classification</small><br><strong>{{ noc.building_type or '—' }}</strong></div>
+  </div>
+  <div style="margin-top:0.5rem;"><small>Premises Address</small><br><strong>{{ noc.establishment_address or '—' }}</strong></div>
+  <div class="grid" style="margin-top:0.5rem;">
+    <div><small>Issue Date</small><br><span class="gov-mono">{{ noc.issue_date }}</span></div>
+    <div><small>Expiry Date ({{ noc.validity_months }} Months)</small><br><span class="gov-mono">{{ noc.expiry_date }}</span></div>
+    <div><small>Status</small><br>{{ noc.status | status_badge | safe }}</div>
+  </div>
+
+  <div style="margin-top:0.9rem; padding-top:0.7rem; border-top:1px solid #E2E8F0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+    <small>Subject to mandatory six-month compliance follow-up inspections.</small>
+    <a href="/noc/certificate/{{ portal }}/{{ noc.id }}?download=1" role="button" download="{{ noc.noc_number }}_{{ noc.customer_id }}.html">
+      Download Official Certificate (Printable HTML)
+    </a>
+  </div>
+</div>

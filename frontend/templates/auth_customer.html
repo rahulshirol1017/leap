@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="gov-header">
+  <div class="gov-brand">
+    <span class="gov-emblem" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2c1.5 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.1.8-4 2-5.5 0 2 1.2 3 2.5 3C11 7.5 11.5 5 12 2z"/></svg>
+    </span>
+    <h1 class="gov-header-title">Fire NOC &mdash; Customer Portal</h1>
+  </div>
+</div>
+<div class="gov-auth-wrap">{% include "partials/auth_customer_panel.html" %}</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+<dialog open id="preview-dialog">
+  <article class="gov-modal">
+    <header>
+      <div><span class="gov-type-chip">{{ ftype }}</span> <strong>{{ meta.file_name }}</strong> {{ meta.status | status_badge(meta.status_label) | safe }}</div>
+      <div class="gov-actions">
+        <a href="{{ raw_url }}" role="button" class="outline" download="{{ meta.file_name }}">Download</a>
+        <button type="button" class="secondary outline" onclick="closePreviewModal()">Close</button>
+      </div>
+    </header>
+    <p class="gov-muted">{{ meta.category }} &middot; {{ fsize }} &middot; {{ meta.uploaded_at }}</p>
+    {% if meta.reviewer_note %}<div class="gov-alert gov-alert-info gov-note">{{ meta.reviewer_note }}</div>{% endif %}
+    {% include "partials/media_viewer_inline.html" %}
+  </article>
+</dialog>
