@@ -1,0 +1,35 @@
+<div id="admin-auth-panel">
+  <div class="gov-nav">
+    <button type="button" class="{{ 'active' if mode == 'login' else '' }}" hx-get="/auth/admin/mode/login" hx-target="#admin-auth-panel" hx-swap="outerHTML">Sign In</button>
+    <button type="button" class="{{ 'active' if mode == 'reset' else '' }}" hx-get="/auth/admin/mode/reset" hx-target="#admin-auth-panel" hx-swap="outerHTML">Reset Password</button>
+    {% if needs_admin %}<button type="button" class="{{ 'active' if mode == 'setup' else '' }}" hx-get="/auth/admin/mode/setup" hx-target="#admin-auth-panel" hx-swap="outerHTML">Admin Setup</button>{% endif %}
+  </div>
+  <article>
+    {% if error %}<div class="gov-alert gov-alert-error">{{ error }}</div>{% endif %}
+    {% if success %}<div class="gov-alert gov-alert-success">{{ success }}</div>{% endif %}
+    {% if mode == 'setup' and needs_admin %}
+      <form hx-post="/auth/admin/setup" hx-target="#admin-auth-panel" hx-swap="outerHTML">
+        <label>Admin Name<input type="text" name="name" required></label>
+        <div class="grid"><label>Email<input type="email" name="email" required></label><label>Phone<input type="text" name="phone"></label></div>
+        <label>Password (min 8 chars)<input type="password" name="password" required></label>
+        <button type="submit">Create Admin</button>
+      </form>
+    {% elif mode == 'reset' %}
+      <form hx-post="/auth/admin/reset-request" hx-target="#admin-auth-panel" hx-swap="outerHTML">
+        <label>Email<input type="email" name="email" required></label>
+        <button type="submit" class="secondary">Send Recovery Code</button>
+      </form><hr>
+      <form hx-post="/auth/admin/reset-complete" hx-target="#admin-auth-panel" hx-swap="outerHTML">
+        <label>Email<input type="email" name="email" required></label>
+        <div class="grid"><label>Code<input type="text" name="code" required></label><label>New Password<input type="password" name="new_password" required></label></div>
+        <button type="submit">Update Password</button>
+      </form>
+    {% else %}
+      <form hx-post="/auth/admin/login" hx-target="#admin-auth-panel" hx-swap="outerHTML" method="post" action="/auth/admin/login">
+        <label>Email<input type="email" name="email" required></label>
+        <label>Password<input type="password" name="password" required></label>
+        <button type="submit">Sign In</button>
+      </form>
+    {% endif %}
+  </article>
+</div>
