@@ -1,0 +1,73 @@
+<div class="gov-kpi-grid">
+  <div class="gov-kpi">
+    <div class="gov-kpi-label">Active NOC</div>
+    <div class="gov-kpi-value gov-mono">{{ latest_noc.noc_number if latest_noc else 'None' }}</div>
+    <div class="gov-kpi-sub">{{ (latest_noc.status ~ ' · ' ~ latest_noc.expiry_date) if latest_noc else 'No NOC issued' }}</div>
+  </div>
+  <div class="gov-kpi">
+    <div class="gov-kpi-label">Application</div>
+    <div class="gov-kpi-value">{{ latest_app.id if latest_app else 'None' }}</div>
+    <div class="gov-kpi-sub">{{ latest_app.status if latest_app else 'Not started' }}</div>
+  </div>
+  <div class="gov-kpi">
+    <div class="gov-kpi-label">Equipment</div>
+    <div class="gov-kpi-value">{{ overview.equipment | length }}</div>
+    <div class="gov-kpi-sub">Registered items</div>
+  </div>
+  <div class="gov-kpi">
+    <div class="gov-kpi-label">Inspections</div>
+    <div class="gov-kpi-value">{{ (overview.appointments | selectattr('status', 'equalto', 'Scheduled') | list | length) }}</div>
+    <div class="gov-kpi-sub">Scheduled visits</div>
+  </div>
+</div>
+
+<div class="gov-two-col">
+  <article>
+    <header><strong>Building Details</strong>{% if latest_noc %}<button type="button" class="outline" hx-get="/customer/tab/applications?app_type=renewal" hx-target="#cust-main">Renew NOC</button>{% endif %}</header>
+    {% if primary_est %}
+      <p><strong>{{ primary_est.name }}</strong> &middot; {{ primary_est.building_type }}<br><span class="gov-muted">{{ primary_est.address }}</span></p>
+      <table>
+        <tbody>
+          <tr><td>Area / Floors</td><td><strong>{{ primary_est.area_sqft }} sq.ft</strong> &middot; {{ primary_est.floors }} floors</td></tr>
+          <tr><td>Usage / Occupants</td><td>{{ primary_est.building_usage or '—' }} &middot; {{ primary_est.occupancy_count }}</td></tr>
+        </tbody>
+      </table>
+    {% else %}
+      <div class="gov-muted">No building registered. Submit a Fire NOC application to begin.</div>
+    {% endif %}
+  </article>
+
+  <article>
+    <header><strong>Upcoming Visits &amp; Follow-Ups</strong></header>
+    {% set open_appts = overview.appointments | selectattr('status', 'equalto', 'Scheduled') | list %}
+    {% if not open_appts and not overview.followUps %}
+      <div class="gov-muted">No scheduled visits.</div>
+    {% endif %}
+    {% for ap in open_appts %}
+      <div class="gov-list-row">
+        <div><strong>Stage {{ ap.inspection_stage }}</strong> &middot; <span class="gov-mono">{{ ap.application_id }}</span><br><span class="gov-muted">{{ ap.slot_date }} {{ ap.slot_time }} &middot; {{ ap.officer_name or 'Pending officer' }}</span></div>
+        {{ ap.status | status_badge | safe }}
+      </div>
+    {% endfor %}
+    {% for fu in overview.followUps[:3] %}
+      <div class="gov-list-row">
+        <div><strong>Follow-Up</strong> &middot; <span class="gov-mono">{{ fu.due_date }}</span><br><span class="gov-muted">{{ fu.officer_name or 'Officer' }}</span></div>
+        {{ fu.status | status_badge | safe }}
+      </div>
+    {% endfor %}
+  </article>
+</div>
+
+<article>
+  <header><strong>Alerts</strong>{% if unread_count > 0 %}<button type="button" class="outline secondary" hx-post="/customer/notifications/read-all" hx-target="#cust-main">Mark Read</button>{% endif %}</header>
+  {% if not notifications %}
+    <div class="gov-muted">No alerts.</div>
+  {% else %}
+    {% for n in notifications[:6] %}
+      <div class="gov-notif-item {{ 'gov-notif-unread' if not n.is_read else '' }}">
+        <div class="gov-row"><strong>{{ n.title }}</strong><small class="gov-muted">{{ n.created_at }}</small></div>
+        <div class="gov-muted">{{ n.message }}</div>
+      </div>
+    {% endfor %}
+  {% endif %}
+</article>

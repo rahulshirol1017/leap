@@ -1,0 +1,39 @@
+<div class="gov-two-col">
+  <article>
+    <header><strong>Violations</strong></header>
+    {% for v in overview.violations %}
+      <div class="gov-subcard">
+        <div class="gov-row"><strong>#{{ v.id }} &middot; {{ v.category }}</strong>{{ v.status | status_badge | safe }}</div>
+        <div class="gov-muted">{{ v.description }} &middot; Action: {{ v.required_action }} &middot; Due: {{ v.deadline }}</div>
+        {% for ca in ca_by_viol.get(v.id, []) %}
+          <div class="gov-alert gov-alert-info gov-note">
+            <span>{{ ca.submission_notes }} ({{ ca.verification_outcome or 'Pending' }})</span>
+            {% if ca.evidence_file_name %}<button type="button" class="outline" style="margin-left:0.4rem;" hx-get="/media/customer/preview/corrective/{{ ca.id }}" hx-target="#modal-root">Preview</button>{% endif %}
+          </div>
+        {% endfor %}
+        {% if v.status in ('Open', 'Escalated') %}<button type="button" class="outline gov-mt-sm" hx-get="/customer/tab/violations?ca_viol_id={{ v.id }}" hx-target="#cust-main">Submit Correction</button>{% endif %}
+      </div>
+    {% else %}<div class="gov-muted">No violations recorded.</div>{% endfor %}
+
+    {% if ca_viol_id %}
+      <div class="gov-subcard gov-mt-sm">
+        <div class="gov-row"><strong>Correction &mdash; #{{ ca_viol_id }}</strong><button type="button" class="outline secondary" hx-get="/customer/tab/violations" hx-target="#cust-main">Cancel</button></div>
+        <form hx-post="/customer/violations/{{ ca_viol_id }}/corrective-action" hx-target="#cust-main" hx-encoding="multipart/form-data" class="gov-mt-sm">
+          <label>Steps Taken<input type="text" name="submission_notes" required></label>
+          <label>Evidence<input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg"></label>
+          <button type="submit">Submit</button>
+        </form>
+      </div>
+    {% endif %}
+  </article>
+
+  <article>
+    <header><strong>Penalties</strong></header>
+    {% for p in overview.penalties %}
+      <div class="gov-list-row">
+        <div><strong>&#8377;{{ p.amount }}</strong> &middot; {{ p.reason }}<br><span class="gov-muted">Due: {{ p.due_date }}</span></div>
+        <div class="gov-actions">{{ p.status | status_badge | safe }}{% if p.status == 'Assessed' %}<button type="button" hx-post="/customer/penalties/{{ p.id }}/pay" hx-target="#cust-main">Pay</button>{% endif %}</div>
+      </div>
+    {% else %}<div class="gov-muted">No penalties.</div>{% endfor %}
+  </article>
+</div>

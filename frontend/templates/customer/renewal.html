@@ -1,0 +1,29 @@
+<article>
+  <header><strong>Renewal of NOC</strong></header>
+  {% if not latest_noc %}
+    <div class="gov-muted">You must have an issued NOC before applying for renewal.</div>
+  {% else %}
+    {% if has_expired_noc %}
+      <div class="gov-alert gov-alert-error">Your NOC is expired, please apply for renewal.</div>
+    {% endif %}
+    <button type="button" onclick="document.getElementById('renewal-form-box').style.display='block'; this.style.display='none';">Renewal of NOC</button>
+    <div id="renewal-form-box" style="display:none;" class="gov-mt-sm">
+      <form hx-post="/customer/renewals/submit" hx-target="#cust-main" hx-encoding="multipart/form-data">
+        <label>Video (MP4) of Recent Fire Activity Inspection<input type="file" name="video" accept=".mp4,video/mp4" required></label>
+        <button type="submit">Submit Renewal</button>
+      </form>
+    </div>
+  {% endif %}
+
+  {% set ren_apps = applications | selectattr('type', 'equalto', 'renewal') | list %}
+  {% if ren_apps %}
+    <table class="gov-mt-sm">
+      <thead><tr><th>Application ID</th><th>Status</th><th>Submitted At</th></tr></thead>
+      <tbody>
+        {% for ra in ren_apps %}
+          <tr><td class="gov-mono">{{ ra.id }}</td><td>{{ ra.status | status_badge | safe }}</td><td class="gov-mono">{{ ra.submitted_at or '—' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</article>

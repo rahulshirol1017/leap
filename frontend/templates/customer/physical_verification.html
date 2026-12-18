@@ -1,0 +1,98 @@
+<article>
+  <header>
+    <strong>Inspections &amp; Appointments</strong>
+    {% if active_apps %}
+      <select name="app_id" hx-get="/customer/tab/physical-verification" hx-target="#cust-main" style="width:auto;margin:0;padding:0.25rem 0.5rem;">
+        {% for a in active_apps %}<option value="{{ a.id }}" {{ 'selected' if focus_app and a.id == focus_app.id else '' }}>{{ a.id }} — {{ a.establishment_name }}</option>{% endfor %}
+      </select>
+    {% endif %}
+  </header>
+  {% if focus_app %}
+    <div class="gov-row">
+      <div><strong>{{ focus_app.establishment_name }}</strong> &middot; <span class="gov-mono">{{ focus_app.id }}</span></div>
+      {{ focus_app.status | status_badge | safe }}
+    </div>
+    {% if focus_app.remarks %}<div class="gov-alert gov-alert-info gov-mt-sm">{{ focus_app.remarks }}</div>{% endif %}
+    <div class="gov-stage-grid">
+      {% for st in focus_stages %}
+        <span class="gov-stage-step {{ st.css }}">{{ st.label }}</span>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="gov-muted">No active applications.</div>
+  {% endif %}
+</article>
+
+<div class="gov-two-col">
+  {% for st_n, apps_list, locked, d_val, slots, wrap_id in [
+    (1, stage1_unlocked, stage1_locked_docs, slot_date1, avail_slots1, 's1-slot-wrap'),
+    (2, stage2_unlocked, stage2_locked, slot_date2, avail_slots2, 's2-slot-wrap')
+  ] %}
+  <article>
+    <header><strong>Book Stage {{ st_n }} Visit</strong></header>
+    {% if apps_list %}
+      <form hx-post="/customer/appointments/book" hx-target="#cust-main">
+        <input type="hidden" name="inspection_stage" value="{{ st_n }}">
+        <label>Application<select name="application_id" required>{% for a in apps_list %}<option value="{{ a.id }}">{{ a.id }} — {{ a.establishment_name }}</option>{% endfor %}</select></label>
+        <div class="grid">
+          <label>Date<input type="date" name="slot_date" value="{{ d_val }}" hx-get="/customer/slots?stage={{ st_n }}" hx-target="#{{ wrap_id }}" hx-trigger="change" required></label>
+          <label>Slot<div id="{{ wrap_id }}">{% if not slots %}<div class="gov-alert gov-alert-warn">No slots.</div>{% else %}<select name="slot_time" required>{% for sl in slots %}<option value="{{ sl }}">{{ sl }}</option>{% endfor %}</select>{% endif %}</div></label>
+        </div>
+        <button type="submit">Book Stage {{ st_n }}</button>
+      </form>
+    {% elif locked %}
+      <div class="gov-alert gov-alert-warn">
+        {{ 'Verify all documents first.' if st_n == 1 else 'Stage 2 booking unlocks once Headquarters approves the Stage 1 Inspection Report.' }}
+      </div>
+      {% if st_n == 1 %}
+        <button type="button" class="outline" hx-get="/customer/tab/applications?edit_app_id={{ locked[0].app.id }}" hx-target="#cust-main">Go to Documents</button>
+      {% else %}
+        <button type="button" class="outline" hx-get="/customer/tab/equipment-compliance?app_id={{ locked[0].app.id }}" hx-target="#cust-main">Open Equipment &amp; Training</button>
+      {% endif %}
+    {% else %}
+      <div class="gov-muted">No Stage {{ st_n }} booking pending.</div>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+
+<div class="gov-two-col">
+  <article>
+    <header><strong>Appointments</strong></header>
+    {% if not phys_appts %}
+      <div class="gov-muted">No appointments booked.</div>
+    {% else %}
+      <table>
+        <thead><tr><th>Stage</th><th>App</th><th>Date &amp; Slot</th><th>Officer</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for ap in phys_appts %}
+            <tr><td>{{ ap.inspection_stage }}</td><td class="gov-mono">{{ ap.application_id }}</td><td>{{ ap.slot_date }} {{ ap.slot_time }}</td><td>{{ ap.officer_name or 'Pending' }}</td><td>{{ ap.status | status_badge | safe }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+  </article>
+
+  <article>
+    <header><strong>Inspection Reports {% if focus_app %}<span class="gov-mono">({{ focus_app.id }})</span>{% endif %}</strong></header>
+    {% if not focus_app or not selected_ts %}
+      <div class="gov-muted">Select an application to view reports.</div>
+    {% else %}
+      {% set f_rep = selected_ts.get('firstReport') %}{% set fin_rep = selected_ts.get('finalReport') %}
+      <div class="gov-subcard">
+        <div class="gov-row"><strong>Stage 1 Report</strong>{{ (f_rep.hq_status if f_rep else 'Pending') | status_badge | safe }}</div>
+        {% if f_rep %}
+          <div class="gov-muted">{{ f_rep.building_length_ft }}&times;{{ f_rep.building_width_ft }}&times;{{ f_rep.building_height_ft }} ft &middot; {{ f_rep.total_area_sqft }} sq.ft &middot; {{ f_rep.floor_count }} floors</div>
+          {% if f_rep.customer_instructions %}<div class="gov-alert gov-alert-info gov-note">{{ f_rep.customer_instructions }}</div>{% endif %}
+        {% endif %}
+      </div>
+      <div class="gov-subcard">
+        <div class="gov-row"><strong>Stage 2 Practical Trial</strong>{{ (fin_rep.hq_status if fin_rep else 'Pending') | status_badge | safe }}</div>
+        {% if fin_rep %}
+          <div class="gov-muted">{{ fin_rep.trial_date }} {{ fin_rep.trial_time }} &middot; {{ fin_rep.outcome }}</div>
+          {% if fin_rep.hq_remarks %}<div class="gov-alert gov-alert-info gov-note">{{ fin_rep.hq_remarks }}</div>{% endif %}
+        {% endif %}
+      </div>
+    {% endif %}
+  </article>
+</div>

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="gov-header">
+  <div class="gov-brand">
+    <div class="gov-emblem"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2c1.5 3.5 5.5 5.5 5.5 11.5a5.5 5.5 0 1 1-11 0c0-2.5 1.2-5 3-7.5 0 2 1 3 2.5 3 0-2.5 0-4.5 0-7z"/></svg></div>
+    <div>
+      <div class="gov-header-title">Fire NOC &mdash; Customer Portal</div>
+      <div class="gov-header-sub">{{ customer.full_name }} ({{ customer.id }}) &middot; {{ primary_est.name if primary_est else 'Applicant' }}</div>
+    </div>
+  </div>
+  <div class="gov-actions">
+    <span id="cust-hdr-status" class="gov-header-badge">{{ ('Unread: ' ~ unread_count) if unread_count else 'Up to date' }}</span>
+    <form method="post" action="/auth/customer/logout" style="margin:0;"><button type="submit" class="gov-signout-btn">Sign Out</button></form>
+  </div>
+</div>
+
+<nav class="gov-nav" id="cust-nav">
+  {% for tab_slug, tab_label in tabs %}
+    <button type="button" class="{{ 'active' if active_tab == tab_slug else '' }}" hx-get="/customer/tab/{{ tab_slug }}" hx-target="#cust-main">{{ tab_label }}</button>
+  {% endfor %}
+</nav>
+
+<div id="cust-main">{% include "customer/" ~ active_tab.replace("-", "_") ~ ".html" %}</div>
+{% endblock %}

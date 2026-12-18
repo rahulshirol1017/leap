@@ -1,0 +1,29 @@
+<article>
+  <header><strong>NOC</strong></header>
+  {% if has_expired_noc %}
+    <div class="gov-alert gov-alert-error" style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+      <span><strong>Your NOC is expired, please apply for renewal.</strong></span>
+      <button type="button" hx-get="/customer/tab/renewal" hx-target="#cust-main">Go to Renewal of NOC</button>
+    </div>
+  {% endif %}
+  {% if not overview.nocs %}
+    <div class="gov-muted">No Fire NOC issued yet.</div>
+  {% else %}
+    <table>
+      <thead><tr><th>NOC #</th><th>Application</th><th>Issue Date</th><th>Expiry</th><th>Status</th><th>Certificate</th></tr></thead>
+      <tbody>
+        {% for noc in overview.nocs %}
+          <tr>
+            <td class="gov-mono">{{ noc.noc_number }}</td>
+            <td class="gov-mono">{{ noc.application_id }}</td>
+            <td>{{ noc.issue_date }}</td>
+            <td class="gov-mono">{{ noc.expires_at or noc.expiry_date }}</td>
+            <td>{{ noc.status | status_badge | safe }}</td>
+            <td><button type="button" class="outline" hx-get="/noc/certificate/customer/{{ noc.id }}" hx-target="#cust-noc-viewer">View</button></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div id="cust-noc-viewer" class="gov-mt-sm"></div>
+  {% endif %}
+</article>

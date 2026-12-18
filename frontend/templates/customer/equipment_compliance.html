@@ -1,0 +1,81 @@
+<article>
+  <header>
+    <strong>Equipment &amp; Training (Officer Verified)</strong>
+    {% if active_apps %}
+      <select name="app_id" hx-get="/customer/tab/equipment-compliance" hx-target="#cust-main" style="width:auto;margin:0;padding:0.25rem 0.5rem;">
+        {% for a in active_apps %}<option value="{{ a.id }}" {{ 'selected' if focus_app and a.id == focus_app.id else '' }}>{{ a.id }} — {{ a.establishment_name }}</option>{% endfor %}
+      </select>
+    {% endif %}
+  </header>
+  {% if not focus_app %}
+    <div class="gov-muted">No active applications.</div>
+  {% else %}
+    {% set ts = selected_ts %}{% set f_rep = ts.get('firstReport') %}{% set recs = ts.get('recommendations', []) %}{% set min_pct = (rules_cfg.get('training_min_percentage') or 40) | int %}
+    {% if not f_rep or f_rep.hq_status != 'Approved' %}
+      <div class="gov-alert gov-alert-info">Pending HQ approval of the Stage 1 Inspection Report.</div>
+    {% else %}
+      <div class="gov-alert gov-alert-info">
+        Stage 1 is approved. You only need to <strong>book the Stage 2 Physical Inspection</strong>; the Investigating Officer will add your installed equipment, verify installation on-site, and verify training.
+        {% if ts.secondInspectionUnlocked %}
+          <button type="button" class="outline" style="margin-left:0.5rem;" hx-get="/customer/tab/physical-verification?app_id={{ focus_app.id }}" hx-target="#cust-main">Book Stage 2 Visit</button>
+        {% endif %}
+      </div>
+      {% if f_rep.customer_instructions %}<div class="gov-alert gov-alert-warn"><strong>Officer Instructions:</strong> {{ f_rep.customer_instructions }}</div>{% endif %}
+
+      <div class="gov-subcard">
+        <strong>1. Prescribed &amp; Officer-Verified Equipment</strong>
+        {% if recs %}
+          <table class="gov-mt-sm">
+            <thead><tr><th>Equipment</th><th>Location</th><th>Required</th><th>Verified Qty</th><th>Officer Check</th><th>Notes</th></tr></thead>
+            <tbody>
+              {% for rec in recs %}
+                <tr>
+                  <td><strong>{{ rec.equipment_name }}</strong><br><small class="gov-muted">{{ rec.category }}</small></td>
+                  <td>{{ rec.installation_location }}</td>
+                  <td>{{ rec.required_quantity }}</td>
+                  <td>{{ rec.installed_quantity }}</td>
+                  <td>{{ ('Verified' if rec.officer_verified_installed else rec.customer_status) | status_badge | safe }}</td>
+                  <td class="gov-muted">{{ rec.officer_verification_notes or rec.specifications or '—' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        {% else %}
+          <div class="gov-muted">No equipment recommendations yet.</div>
+        {% endif %}
+      </div>
+
+      <div class="gov-two-col gov-mt-sm">
+        <div class="gov-subcard">
+          <strong>2. Officer Verification Photos &amp; Certificates</strong>
+          <div class="gov-mt-sm">
+            {% from "partials/macros.html" import doc_card %}
+            {% for ev in ts.equipmentPhotos + ts.equipmentCertificates %}{{ doc_card(ev, 'evidence', ev.id, 'customer', false, true, 'Verified', ev.evidence_stage | replace('_', ' ') | title) }}{% else %}<div class="gov-muted">No equipment evidence uploaded by Investigating Officer yet.</div>{% endfor %}
+          </div>
+        </div>
+
+        <div class="gov-subcard">
+          <strong>3. Fire Safety Training Status (Min {{ min_pct }}%)</strong>
+          <div class="gov-muted" style="margin-bottom:0.4rem;">Recorded and verified by the assigned Investigating Officer.</div>
+          {% for tr in ts.get('trainingRecords', []) %}
+            <div class="gov-subcard">
+              <div class="gov-row"><strong>{{ tr.trainee_name }} &middot; {{ tr.training_percentage }}%</strong>{{ tr.completion_status | status_badge | safe }}</div>
+              <div class="gov-muted">{{ tr.trainee_role }} &middot; {{ tr.completion_date }}</div>
+              {% if tr.verifier_remarks %}<div class="gov-muted">{{ tr.verifier_remarks }}</div>{% endif %}
+              {% if tr.evidence_storage_path %}<button type="button" class="outline gov-mt-sm" hx-get="/media/customer/preview/training/{{ tr.id }}" hx-target="#modal-root">Preview Cert</button>{% endif %}
+            </div>
+          {% else %}
+            <div class="gov-muted">Pending Investigating Officer assessment.</div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="gov-subcard gov-mt-sm">
+        <div class="gov-row">
+          <strong>4. Officer Installation &amp; Readiness Status</strong>
+          <span class="gov-muted">All Equipment Verified: {{ 'Yes' if ts.allRecommendationsOfficerVerified else 'Pending' }} &middot; Training: {{ 'Verified' if ts.trainingSatisfied else 'Pending' }} &middot; Readiness: {{ 'Verified by Officer' if ts.equipmentReadinessVerified else 'Pending Officer Verification' }}</span>
+        </div>
+      </div>
+    {% endif %}
+  {% endif %}
+</article>

@@ -1,0 +1,89 @@
+{% from "partials/macros.html" import doc_card %}
+
+{% if notifications %}
+  <article>
+    <header><strong>Notifications</strong>{% if unread_count > 0 %}<button type="button" class="outline secondary" hx-post="/customer/notifications/read-all" hx-target="#cust-main">Mark Read</button>{% endif %}</header>
+    {% for n in notifications[:4] %}
+      <div class="gov-notif-item {{ 'gov-notif-unread' if not n.is_read else '' }}">
+        <div class="gov-row"><strong>{{ n.title }}</strong><small class="gov-muted">{{ n.created_at }}</small></div>
+        <div class="gov-muted">{{ n.message }}</div>
+      </div>
+    {% endfor %}
+  </article>
+{% endif %}
+
+<article>
+  <header><strong>1. Application Form</strong></header>
+  <form hx-post="/customer/applications/save" hx-target="#cust-main" hx-encoding="multipart/form-data">
+    <div class="grid">
+      <label>Name<input type="text" name="applicant_name" value="{{ user.name }}" required></label>
+      <label>Mobile Number<input type="text" name="contact_phone" value="{{ customer.phone or '' }}" required></label>
+      <label>Building Plan<input type="file" name="file" required></label>
+    </div>
+    <button type="submit">Submit Application</button>
+  </form>
+
+  {% if applications %}
+    <table class="gov-mt-sm">
+      <thead><tr><th>ID</th><th>Name</th><th>Mobile</th><th>Building Plan</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for app in applications if app.type == 'new' %}
+          <tr>
+            <td class="gov-mono">{{ app.id }}</td>
+            <td>{{ app.applicant_name }}</td>
+            <td>{{ app.contact_phone }}</td>
+            <td>{% for d in docs_by_app.get(app.id, []) %}<button type="button" class="outline" hx-get="/media/customer/preview/doc/{{ d.id }}" hx-target="#modal-root">Preview</button>{% endfor %}</td>
+            <td>{{ app.status | status_badge | safe }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</article>
+
+<div class="gov-two-col">
+  <article>
+    <header><strong>2. First Physical Inspection</strong></header>
+    {% if stage1_unlocked %}
+      <div class="gov-alert gov-alert-success">Your application is verified. Proceed with first physical inspection submission.</div>
+      <form hx-post="/customer/appointments/book" hx-target="#cust-main" class="gov-mt-sm">
+        <input type="hidden" name="inspection_stage" value="1">
+        <label>Application<select name="application_id" required>{% for a in stage1_unlocked %}<option value="{{ a.id }}">{{ a.id }} &mdash; {{ a.applicant_name }}</option>{% endfor %}</select></label>
+        <label>Select Date<input type="date" name="slot_date" value="{{ slot_date1 }}" required></label>
+        <button type="submit">Apply for First Inspection</button>
+      </form>
+    {% elif focus_app and selected_ts and selected_ts.get('firstReport') %}
+      {% set f_rep = selected_ts.get('firstReport') %}
+      <div class="gov-alert gov-alert-success">First inspection is done, proceed with second.</div>
+      <div class="gov-muted gov-mt-sm"><strong>Floor Plan:</strong> {{ f_rep.building_length_ft }}&times;{{ f_rep.building_width_ft }}&times;{{ f_rep.building_height_ft }} ft &middot; {{ f_rep.total_area_sqft }} sq.ft &middot; {{ f_rep.floor_count }} floors ({{ f_rep.floor_details }})</div>
+      {% if selected_ts.get('recommendations') %}
+        <div class="gov-muted gov-mt-sm"><strong>Prescribed Equipment:</strong> {% for r in selected_ts.get('recommendations', []) %}{{ r.equipment_name }} &times; {{ r.required_quantity }} ({{ r.installation_location }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+      {% endif %}
+    {% elif focus_app and (phys_appts | selectattr('application_id', 'equalto', focus_app.id) | selectattr('inspection_stage', 'equalto', 1) | list) %}
+      {% set s1_ap = (phys_appts | selectattr('application_id', 'equalto', focus_app.id) | selectattr('inspection_stage', 'equalto', 1) | list)[0] %}
+      <div class="gov-alert gov-alert-info">First Physical Inspection applied for <strong>{{ s1_ap.slot_date }}</strong> &middot; Officer: {{ s1_ap.officer_name or 'Pending Assignment' }}</div>
+    {% else %}
+      <div class="gov-muted">Submit application and wait for admin verification to apply for first inspection.</div>
+    {% endif %}
+  </article>
+
+  <article>
+    <header><strong>3. Second Physical Inspection</strong></header>
+    {% if stage2_unlocked %}
+      <div class="gov-alert gov-alert-info">First inspection is done, proceed with second.</div>
+      <form hx-post="/customer/appointments/book" hx-target="#cust-main" class="gov-mt-sm">
+        <input type="hidden" name="inspection_stage" value="2">
+        <label>Application<select name="application_id" required>{% for a in stage2_unlocked %}<option value="{{ a.id }}">{{ a.id }} &mdash; {{ a.applicant_name }}</option>{% endfor %}</select></label>
+        <label>Select Date<input type="date" name="slot_date" value="{{ slot_date2 }}" required></label>
+        <button type="submit">Apply for Second Physical Inspection</button>
+      </form>
+    {% elif focus_app and selected_ts and selected_ts.get('finalReport') %}
+      <div class="gov-alert gov-alert-success">Second physical inspection is done &amp; verified.{% if focus_app.status == 'NOC Issued' %} NOC Issued — check the NOC section.{% endif %}</div>
+    {% elif focus_app and (phys_appts | selectattr('application_id', 'equalto', focus_app.id) | selectattr('inspection_stage', 'equalto', 2) | list) %}
+      {% set s2_ap = (phys_appts | selectattr('application_id', 'equalto', focus_app.id) | selectattr('inspection_stage', 'equalto', 2) | list)[0] %}
+      <div class="gov-alert gov-alert-info">Second Physical Inspection applied for <strong>{{ s2_ap.slot_date }}</strong> &middot; Officer: {{ s2_ap.officer_name or 'Assigned Officer' }}</div>
+    {% else %}
+      <div class="gov-muted">Available once first physical inspection is completed.</div>
+    {% endif %}
+  </article>
+</div>

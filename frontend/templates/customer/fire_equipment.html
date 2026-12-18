@@ -1,0 +1,38 @@
+<article>
+  <header><strong>Registered Fire Equipment</strong></header>
+  <div class="gov-alert gov-alert-info">Fire safety equipment is added and verified on-site by your assigned Investigating Officer.</div>
+  {% if not overview.equipment %}
+    <div class="gov-muted">No equipment added by Investigating Officer yet.</div>
+  {% else %}
+    <table>
+      <thead><tr><th>ID</th><th>Name</th><th>Category</th><th>Qty</th><th>Verified Date</th><th>Expiry</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for eq in overview.equipment %}
+          <tr>
+            <td class="gov-mono">{{ eq.id }}</td>
+            <td><strong>{{ eq.name }}</strong><br><small class="gov-muted">{{ eq.condition }}</small></td>
+            <td>{{ eq.category }}</td>
+            <td>{{ eq.quantity }}</td>
+            <td>{{ eq.last_inspection_date or 'Pending' }}</td>
+            <td>{{ eq.expiry_date or '—' }}</td>
+            <td>{{ eq.status | status_badge | safe }}</td>
+            <td class="gov-actions">
+              <button type="button" class="outline" hx-get="/customer/tab/fire-equipment?report_eq_id={{ eq.id }}" hx-target="#cust-main">Report Issue</button>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</article>
+
+{% if report_eq_id %}
+  <article>
+    <header><strong>Report Issue &mdash; <span class="gov-mono">{{ report_eq_id }}</span></strong><button type="button" class="outline secondary" hx-get="/customer/tab/fire-equipment" hx-target="#cust-main">Cancel</button></header>
+    <form hx-post="/customer/equipment/{{ report_eq_id }}/report" hx-target="#cust-main">
+      <label>Issue Type<select name="report_type"><option value="usage">Used in Incident</option><option value="damage">Damaged</option><option value="expiry">Expired</option></select></label>
+      <label>Notes<input type="text" name="notes"></label>
+      <button type="submit">Submit Report</button>
+    </form>
+  </article>
+{% endif %}
