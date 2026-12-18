@@ -1,0 +1,23 @@
+<article>
+  <header><strong>Expired NOCs</strong></header>
+  {% if not expired_nocs %}
+    <div class="gov-muted">No expired NOCs found.</div>
+  {% else %}
+    <table>
+      <thead><tr><th>NOC #</th><th>Customer</th><th>Mobile</th><th>Application</th><th>Issue Date</th><th>Expired At</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for n in expired_nocs %}
+          <tr>
+            <td class="gov-mono">{{ n.noc_number }}</td>
+            <td><strong>{{ n.customer_name }}</strong><br><small class="gov-mono">{{ n.customer_id }}</small></td>
+            <td>{{ n.customer_phone }}</td>
+            <td class="gov-mono">{{ n.application_id }}</td>
+            <td>{{ n.issue_date }}</td>
+            <td class="gov-mono">{{ n.expires_at or n.expiry_date }}</td>
+            <td>{{ n.status | status_badge | safe }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</article>

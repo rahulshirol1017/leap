@@ -1,0 +1,32 @@
+<article>
+  <header><strong>Follow-Up Inspections</strong></header>
+  {% if not follow_ups %}
+    <div class="gov-muted">No follow-ups scheduled.</div>
+  {% else %}
+    {% for fu in follow_ups %}
+      <div class="gov-subcard">
+        <div class="gov-row">
+          <div><strong>#{{ fu.id }} &middot; {{ fu.customer_name }}</strong> (<span class="gov-mono">{{ fu.customer_id }}</span>)<br><span class="gov-muted">Due: {{ fu.due_date }} &middot; Officer: {{ fu.officer_name }}</span></div>
+          <div class="gov-actions">{{ fu.status | status_badge | safe }}{% if is_admin and not fu.admin_reviewed and fu.status == 'Completed' %}<button type="button" hx-post="/admin/follow-ups/{{ fu.id }}/review" hx-target="#admin-main">Mark Reviewed</button>{% endif %}</div>
+        </div>
+        {% if fu.observations %}<div class="gov-muted">{{ fu.observations }}</div>{% endif %}
+        {% if fu.status != 'Completed' %}
+          <form hx-post="/admin/follow-ups/{{ fu.id }}/submit" hx-target="#admin-main" class="gov-mt-sm">
+            <div class="grid">
+              <label><input type="checkbox" name="equipment_used" value="1"> Equipment used</label>
+              <label><input type="checkbox" name="equipment_functional" value="1" checked> Functional</label>
+              <label><input type="checkbox" name="equipment_expired" value="1"> Expired found</label>
+              <label><input type="checkbox" name="replacement_required" value="1"> Replacement needed</label>
+              <label><input type="checkbox" name="new_equipment_installed" value="1"> New added</label>
+              <label><input type="checkbox" name="violations_exist" value="1"> Violations found</label>
+            </div>
+            <div class="gov-inline-form gov-mt-sm">
+              <input type="text" name="observations" placeholder="Observations" style="flex:1;" required>
+              <button type="submit">Submit Follow-Up</button>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% endif %}
+</article>

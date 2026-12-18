@@ -1,0 +1,32 @@
+{% from "partials/macros.html" import doc_card %}
+{% set ts = initiate_app.two_stage %}{% set f_rep = ts.get('firstReport') %}{% set fin_rep = ts.get('finalReport') %}
+<article>
+  <header>
+    <strong>Initiate NOC &mdash; <span class="gov-mono">{{ initiate_app.id }}</span></strong>
+    <button type="button" class="secondary outline" hx-get="/admin/section/applications" hx-target="#admin-main">&larr; Back</button>
+  </header>
+  <p><strong>{{ initiate_app.establishment_name }}</strong> ({{ initiate_app.customer_id }})</p>
+  <div class="gov-two-col">
+    <div class="gov-subcard">
+      <strong>Customer Side Data</strong>
+      <div class="gov-muted">Applicant: {{ initiate_app.applicant_name }} &middot; {{ initiate_app.contact_phone }}</div>
+      <div class="gov-muted">{{ initiate_app.establishment_address }} ({{ initiate_app.building_type }} &middot; {{ initiate_app.area_sqft }} sq.ft &middot; {{ initiate_app.floors }} floors)</div>
+      <div class="gov-muted">Verified Documents: {{ initiate_docs | length }}</div>
+      {% for d in initiate_docs %}{{ doc_card(d, 'doc', d.id, 'admin', false, false) }}{% endfor %}
+    </div>
+    <div class="gov-subcard">
+      <strong>Inspection Officer Side Data</strong>
+      {% if f_rep %}<div class="gov-muted">Stage 1 ({{ f_rep.officer_name }}): {{ f_rep.building_length_ft }}&times;{{ f_rep.building_width_ft }}&times;{{ f_rep.building_height_ft }} ft ({{ f_rep.total_area_sqft }} sq.ft)</div>{% endif %}
+      {% for r in ts.get('recommendations', []) %}<div class="gov-muted">&bull; {{ r.equipment_name }} ({{ r.installed_quantity }}/{{ r.required_quantity }}) &mdash; {{ 'Verified' if r.officer_verified_installed else r.customer_status }}</div>{% endfor %}
+      {% if fin_rep %}<div class="gov-muted gov-mt-sm">Stage 2 ({{ fin_rep.officer_name }}): {{ fin_rep.trial_date }} &middot; {{ fin_rep.outcome }}</div>{% endif %}
+      {% for vd in ts.get('secondVideos', []) %}{{ doc_card(vd, 'evidence', vd.id, 'admin', false, false, 'Video', 'Trial Video') }}{% endfor %}
+    </div>
+  </div>
+  <form hx-post="/admin/applications/{{ initiate_app.id }}/initiate-noc" hx-target="#admin-main" class="gov-mt-sm">
+    <label>Admin Verification Remarks<textarea name="remarks" rows="2"></textarea></label>
+    <div class="gov-actions">
+      <button type="submit">Submit for Final HQ Approval</button>
+      <button type="button" class="outline secondary" hx-get="/admin/section/applications" hx-target="#admin-main">Cancel</button>
+    </div>
+  </form>
+</article>

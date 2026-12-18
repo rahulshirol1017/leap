@@ -1,0 +1,36 @@
+<article>
+  <header><strong>Renewal of NOCs</strong></header>
+  {% if not renewals %}
+    <div class="gov-muted">No renewal applications submitted.</div>
+  {% else %}
+    <table>
+      <thead><tr><th>Customer</th><th>Application</th><th>Previous NOC</th><th>Fire Activity Video</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for r in renewals %}
+          <tr>
+            <td><strong>{{ r.customer_name }}</strong><br><small class="gov-muted">{{ r.customer_phone }} &middot; {{ r.customer_id }}</small></td>
+            <td class="gov-mono">{{ r.application_id }}</td>
+            <td class="gov-mono">{{ r.current_noc_number }}<br><small class="gov-muted">{{ r.current_expires_at or r.current_expiry_date }}</small></td>
+            <td>
+              {% if r.video_doc_id %}
+                <button type="button" class="outline" hx-get="/media/admin/preview/doc/{{ r.video_doc_id }}" hx-target="#modal-root">Preview Video</button>
+                <a href="/media/admin/raw/doc/{{ r.video_doc_id }}" role="button" class="secondary outline" download="{{ r.video_file_name }}">Download</a>
+              {% else %}<span class="gov-muted">None</span>{% endif %}
+            </td>
+            <td>{{ r.application_status | status_badge | safe }}</td>
+            <td>
+              {% if r.application_status != 'NOC Issued' %}
+                <form hx-post="/admin/renewals/{{ r.application_id }}/approve" hx-target="#admin-main" class="gov-inline-form">
+                  <input type="number" name="expiry_seconds" min="1" max="59" value="30" style="width:70px;" title="Expiry (sec)" required>
+                  <button type="submit">Approve &amp; Issue NOC</button>
+                </form>
+              {% else %}
+                <span class="gov-mono">{{ r.new_noc_number }}</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% endif %}
+</article>

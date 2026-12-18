@@ -1,0 +1,75 @@
+<article>
+  <header>
+    <strong>Excel Registers</strong>
+    <div class="gov-actions"><button type="button" class="outline" hx-post="/admin/tools/excel/sync" hx-target="#admin-main">Sync Now</button><a href="/admin/tools/excel/export/all" role="button">Export All (.xlsx)</a></div>
+  </header>
+  <table>
+    <thead><tr><th>Register</th><th>Rows</th><th>Updated</th><th>Download</th></tr></thead>
+    <tbody>
+      {% for r in registers %}
+        <tr><td><strong>{{ r.title }}</strong><br><span class="gov-muted">{{ r.file }}</span></td><td>{{ r.count }}</td><td class="gov-muted">{{ r.last_synced }}</td><td><a href="/admin/tools/excel/export/{{ r.key }}" role="button" class="outline" download="{{ r.file }}">Download</a></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <form hx-post="/admin/tools/excel/import" hx-target="#admin-main" hx-encoding="multipart/form-data" class="gov-inline-form gov-mt-sm">
+    <a href="/admin/tools/excel/template" role="button" class="secondary outline">Template (.xlsx)</a>
+    <input type="file" name="file" accept=".xlsx,.xlsm" required>
+    <button type="submit">Import Excel</button>
+  </form>
+  {% if import_summary %}
+    <div class="gov-alert gov-alert-info gov-mt-sm">Imported: {{ import_summary.inserted }} &middot; Skipped: {{ import_summary.skipped }} &middot; Errors: {{ import_summary.errors | length }}</div>
+  {% endif %}
+</article>
+
+<article>
+  <header>
+    <strong>Expiry Notices &amp; Postal Dispatch</strong>
+    <div class="gov-actions"><button type="button" class="outline" hx-post="/admin/tools/notices/scan" hx-target="#admin-main">Scan Expired NOCs</button><a href="/admin/tools/excel/export/postal_dispatch" role="button" class="outline secondary">Export Dispatch</a></div>
+  </header>
+  {% if not notices %}
+    <div class="gov-muted">No expired NOC notices generated.</div>
+  {% else %}
+    <form method="post" action="/admin/tools/notices/bulk-pdf" target="_blank">
+      <div class="gov-actions" style="margin-bottom:0.5rem;">
+        <button type="submit" name="scope" value="selected">Print Selected PDF</button>
+        <button type="submit" name="scope" value="all_pending" class="outline">Print Pending PDF</button>
+      </div>
+      <table>
+        <thead><tr><th><input type="checkbox" onclick="document.querySelectorAll('.notice-chk').forEach(c => c.checked = this.checked);"></th><th>Notice #</th><th>Applicant</th><th>NOC</th><th>Penalty</th><th>Dispatch</th><th></th></tr></thead>
+        <tbody>
+          {% for n in notices %}
+            <tr>
+              <td><input type="checkbox" class="notice-chk" name="notice_ids" value="{{ n.id }}"></td>
+              <td class="gov-mono">{{ n.notice_number }}</td>
+              <td><strong>{{ n.applicant_name }}</strong><br><span class="gov-muted">{{ n.postal_address }}</span></td>
+              <td class="gov-mono">{{ n.noc_number }}<br><span class="gov-muted">{{ n.days_overdue }}d overdue</span></td>
+              <td>&#8377;{{ '%.0f' | format(n.penalty_amount or 0) }}</td>
+              <td>{{ n.dispatch_status | status_badge | safe }}</td>
+              <td class="gov-actions"><button type="button" class="outline" hx-get="/admin/tools/notices/{{ n.id }}/preview" hx-target="#modal-root">Preview</button><a href="/admin/tools/notices/{{ n.id }}/pdf" role="button" class="secondary outline" download="{{ n.notice_number }}.pdf">PDF</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </form>
+    <div class="gov-mt-sm">
+      {% for n in notices %}
+        <details class="gov-subcard">
+          <summary><strong>{{ n.notice_number }}</strong> &mdash; {{ n.applicant_name }} ({{ n.dispatch_status }})</summary>
+          <form hx-post="/admin/tools/notices/{{ n.id }}/dispatch" hx-target="#admin-main" class="gov-mt-sm">
+            <div class="grid">
+              <label>Status<select name="dispatch_status">{% for st in postal_statuses %}<option value="{{ st }}" {{ 'selected' if n.dispatch_status == st else '' }}>{{ st }}</option>{% endfor %}</select></label>
+              <label>Service<select name="postal_service"><option value="">Select</option>{% for svc in postal_services %}<option value="{{ svc }}" {{ 'selected' if n.postal_service == svc else '' }}>{{ svc }}</option>{% endfor %}</select></label>
+              <label>Tracking #<input type="text" name="tracking_number" value="{{ n.tracking_number }}"></label>
+            </div>
+            <div class="grid">
+              <label>Dispatch Date<input type="date" name="dispatch_date" value="{{ n.dispatch_date or today_iso }}"></label>
+              <label>Delivery Date<input type="date" name="delivery_date" value="{{ n.delivery_date }}"></label>
+              <label>Remarks<input type="text" name="delivery_remarks" value="{{ n.delivery_remarks }}"></label>
+            </div>
+            <button type="submit">Update Dispatch</button>
+          </form>
+        </details>
+      {% endfor %}
+    </div>
+  {% endif %}
+</article>

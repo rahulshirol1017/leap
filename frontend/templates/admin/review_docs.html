@@ -1,0 +1,31 @@
+<article>
+  <header>
+    <strong>Document Review &mdash; <span class="gov-mono">{{ review_app.id }}</span> ({{ review_app.establishment_name }})</strong>
+    <div class="gov-actions">
+      <button type="button" class="outline" hx-get="/admin/applications/{{ review_app.id }}/review-docs?inline={{ 0 if inline_docs else 1 }}" hx-target="#admin-main">{{ 'Hide Previews' if inline_docs else 'Inline Previews' }}</button>
+      <button type="button" class="secondary outline" hx-get="/admin/section/applications" hx-target="#admin-main">&larr; Back</button>
+    </div>
+  </header>
+  <div class="gov-subcard">
+    <strong>Customer Application &amp; Building Data</strong>
+    <div class="gov-muted">Applicant: {{ review_app.applicant_name }} ({{ review_app.customer_id }}) &middot; {{ review_app.contact_phone or review_app.customer_phone }} &middot; {{ review_app.contact_email or review_app.customer_email }}</div>
+    <div class="gov-muted">Building: {{ review_app.establishment_name }} &middot; {{ review_app.establishment_address }}</div>
+    <div class="gov-muted">Type: {{ review_app.building_type }} &middot; Usage: {{ review_app.building_usage }} &middot; Area: {{ review_app.area_sqft }} sq.ft &middot; Floors: {{ review_app.floors }} &middot; Occupants: {{ review_app.occupancy_count }}</div>
+  </div>
+  {% from "partials/macros.html" import doc_card %}
+  <form hx-post="/admin/applications/{{ review_app.id }}/doc-decision" hx-target="#admin-main">
+    {% for doc in review_docs %}
+      {{ doc_card(doc, 'doc', doc.id, 'admin', inline_docs, false) }}
+      <div class="grid" style="margin:-0.25rem 0 0.6rem;">
+        <select name="doc_status_{{ doc.id }}">{% for opt in ['Uploaded', 'Verified', 'Deficient'] %}<option value="{{ opt }}" {{ 'selected' if doc.status == opt else '' }}>{{ opt | doc_status_label }}</option>{% endfor %}</select>
+        <input type="text" name="doc_note_{{ doc.id }}" value="{{ doc.reviewer_note or '' }}" placeholder="Correction note">
+      </div>
+    {% else %}<div class="gov-alert gov-alert-warn">No documents uploaded yet.</div>{% endfor %}
+    <label>Headquarters Remarks<input type="text" name="remarks" value="{{ review_app.remarks or '' }}"></label>
+    <div class="gov-actions">
+      <button type="submit" name="action" value="verify_all">Verify All Documents</button>
+      <button type="submit" name="action" value="request_corrections" class="secondary">Request Corrections</button>
+      <button type="submit" name="action" value="reject" class="outline gov-danger">Reject Application</button>
+    </div>
+  </form>
+</article>
